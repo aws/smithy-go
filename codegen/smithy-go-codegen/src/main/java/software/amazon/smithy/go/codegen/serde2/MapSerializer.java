@@ -141,7 +141,7 @@ public class MapSerializer implements Writable {
 
             // dense values are values, not pointers
             case BIG_INTEGER ->
-                    goTemplate("s.WriteBigInt(schema.MapValue(), vv)");
+                    goTemplate("s.WriteBigInt(schema.MapValue(), &vv)");
             case BIG_DECIMAL ->
                     goTemplate("s.WriteBigDecimal(schema.MapValue(), vv)");
             case MEMBER, OPERATION, RESOURCE, SERVICE ->

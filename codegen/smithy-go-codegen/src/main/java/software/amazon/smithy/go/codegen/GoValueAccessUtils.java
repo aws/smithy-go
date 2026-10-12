@@ -81,6 +81,9 @@ public final class GoValueAccessUtils {
         } else if (!ignoreUnboxedTypes && targetShape.getType() == ShapeType.BOOLEAN) {
             check = String.format("if %s {", operand);
 
+        } else if (!ignoreUnboxedTypes && targetShape.getType() == ShapeType.BIG_INTEGER) {
+            check = String.format("if %s.Sign() != 0 {", operand);
+
         } else if (!ignoreUnboxedTypes && CodegenUtils.isNumber(targetShape)) {
             check = String.format("if %s != 0 {", operand);
 
@@ -221,6 +224,9 @@ public final class GoValueAccessUtils {
 
         } else if (!ignoreUnboxedTypes && targetShape.getType() == ShapeType.BOOLEAN) {
             check = String.format("if !%s {", operand);
+
+        } else if (!ignoreUnboxedTypes && targetShape.getType() == ShapeType.BIG_INTEGER) {
+            check = String.format("if %s.Sign() == 0 {", operand);
 
         } else if (!ignoreUnboxedTypes && CodegenUtils.isNumber(targetShape)) {
             check = String.format("if %s == 0 {", operand);

@@ -4,6 +4,7 @@ import static software.amazon.smithy.go.codegen.GoWriter.goTemplate;
 
 import java.util.Map;
 import software.amazon.smithy.codegen.core.CodegenException;
+import software.amazon.smithy.codegen.core.Symbol;
 import software.amazon.smithy.go.codegen.GoCodegenContext;
 import software.amazon.smithy.go.codegen.GoUniverseTypes;
 import software.amazon.smithy.go.codegen.GoWriter;
@@ -73,6 +74,7 @@ public class MapDeserializer implements Writable {
                     default -> ctx.symbolProvider().toSymbol(value);
                 },
                 "elemSymbol", SymbolUtils.getReference(ctx.symbolProvider().toSymbol(shape)),
+                "valueDeclaration", renderSparseValueDeclaration(),
                 "zeroValue", renderZeroValue(),
                 "deserializeValue", renderDeserializeValue(),
                 "cast", renderDenseCast()
@@ -93,7 +95,7 @@ public class MapDeserializer implements Writable {
 
                         // vv must be declared per-element for sparse since we
                         // are taking its pointer
-                        var vv $valueSymbol:T
+                        $valueDeclaration:W
                         $zeroValue:W
                         if err := $deserializeValue:W; err != nil {
                             return err
@@ -113,10 +115,25 @@ public class MapDeserializer implements Writable {
                     case DOCUMENT -> SmithyGoDependency.SMITHY_DOCUMENT.valueSymbol("Value");
                     default -> ctx.symbolProvider().toSymbol(value);
                 },
+                "valueDeclaration", renderSparseValueDeclaration(),
                 "zeroValue", renderZeroValue(),
                 "deserializeValue", renderDeserializeValue(),
                 "cast", renderSparseCast()
         ));
+    }
+
+    private Writable renderSparseValueDeclaration() {
+        Symbol symbol = switch (value.getType()) {
+            case STRING, ENUM -> ShapeUtil.isEnum(value)
+                    ? GoUniverseTypes.String : ctx.symbolProvider().toSymbol(value);
+            case INT_ENUM -> GoUniverseTypes.Int32;
+            case DOCUMENT -> SmithyGoDependency.SMITHY_DOCUMENT.valueSymbol("Value");
+            default -> ctx.symbolProvider().toSymbol(value);
+        };
+        if (value.getType() == software.amazon.smithy.model.shapes.ShapeType.BIG_INTEGER) {
+            return goTemplate("var vv *$T", symbol);
+        }
+        return goTemplate("var vv $T", symbol);
     }
 
     private Writable renderZeroValue() {
@@ -207,7 +224,8 @@ public class MapDeserializer implements Writable {
                     goTemplate("d.ReadDocument(s.MapValue(), &vv)");
 
             case BIG_INTEGER ->
-                    goTemplate("d.ReadBigInt(s.MapValue(), &vv)");
+                    goTemplate("var vp *$T\nif err := d.ReadBigInt(s.MapValue(), &vp); err != nil { return err }\nvv = *vp",
+                            ctx.symbolProvider().toSymbol(value));
             case BIG_DECIMAL ->
                     goTemplate("d.ReadBigDecimal(s.MapValue(), &vv)");
             case MEMBER, OPERATION, RESOURCE, SERVICE ->

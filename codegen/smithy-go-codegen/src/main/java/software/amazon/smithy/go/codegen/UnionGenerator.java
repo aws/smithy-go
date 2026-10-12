@@ -134,7 +134,7 @@ public class UnionGenerator {
                 case BLOB -> writer.write("s.WriteBlob($L, v.Value)", schemaName);
                 case TIMESTAMP -> writer.write("s.WriteTime($L, v.Value)", schemaName);
                 case INT_ENUM -> writer.write("s.WriteInt32($L, int32(v.Value))", schemaName);
-                case BIG_INTEGER -> writer.write("s.WriteBigInt($L, v.Value)", schemaName);
+                case BIG_INTEGER -> writer.write("s.WriteBigInt($L, &v.Value)", schemaName);
                 case BIG_DECIMAL -> writer.write("s.WriteBigDecimal($L, v.Value)", schemaName);
                 case STRUCTURE -> writer.write("s.WriteStruct($L)\nv.Value.SerializeMembers(s)\ns.CloseStruct()", schemaName); // struct variants are value types
                 case LIST, SET, MAP -> writer.write("serialize$L(s, $L, v.Value)", target.getId().getName(), schemaName);
@@ -179,7 +179,12 @@ public class UnionGenerator {
                     writer.write("v.Value = $T(i)", symbolProvider.toSymbol(target));
                     writer.write("return nil");
                 }
-                case BIG_INTEGER -> writer.write("return d.ReadBigInt($L, &v.Value)", schemaName);
+                case BIG_INTEGER -> {
+                    writer.write("var value *$T", symbolProvider.toSymbol(target));
+                    writer.write("if err := d.ReadBigInt($L, &value); err != nil { return err }", schemaName);
+                    writer.write("v.Value = *value");
+                    writer.write("return nil");
+                }
                 case BIG_DECIMAL -> writer.write("return d.ReadBigDecimal($L, &v.Value)", schemaName);
                 case STRUCTURE -> writer.write("return v.Value.Deserialize(d)");
                 case LIST, MAP, UNION -> writer.write("return deserialize$L(d, $L, &v.Value)", target.getId().getName(), schemaName);
