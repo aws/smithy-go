@@ -99,7 +99,7 @@ public final class StructureSerializer implements Writable {
                     writer.write("if $2L != nil { s.WriteBlob($1L, $2L) }", schemaName, ident);
 
             case BIG_INTEGER ->
-                    writer.write("if $2L != nil { s.WriteBigInt($1L, $2L) }", schemaName, ident);
+                    writeBigInteger(writer, isNillable, isRequired, ident, schemaName);
             case BIG_DECIMAL ->
                     writeBigDecimal(writer, isNillable, isRequired, ident, schemaName);
 
@@ -136,12 +136,19 @@ public final class StructureSerializer implements Writable {
         }
     }
 
-    // smithy.BigDecimal is a plain struct, so unlike BIG_INTEGER (*big.Int,
-    // always nil-comparable) its zero-checking depends on whether THIS
-    // member is pointable: a required/dense-collection member is a bare
-    // smithy.BigDecimal value (not nil-comparable, checked via Mantissa ==
-    // nil), while an optional member is *smithy.BigDecimal (nil-comparable
-    // directly, dereferenced before the write).
+    private void writeBigInteger(GoWriter writer, boolean isNillable, boolean isRequired, String ident,
+                                 String schemaName) {
+        if (isNillable) {
+            writer.write("if $1L != nil { s.WriteBigInt($2L, $1L) }", ident, schemaName);
+        } else if (isRequired) {
+            writer.write("s.WriteBigInt($2L, &$1L)", ident, schemaName);
+        } else {
+            writer.write("if $1L.Sign() != 0 { s.WriteBigInt($2L, &$1L) }", ident, schemaName);
+        }
+    }
+
+    // smithy.BigDecimal is a plain struct, so its zero-checking depends on
+    // whether this member is pointable.
     private void writeBigDecimal(GoWriter writer, boolean isNillable, boolean isRequired, String ident,
                                   String schemaName) {
         if (isNillable) {

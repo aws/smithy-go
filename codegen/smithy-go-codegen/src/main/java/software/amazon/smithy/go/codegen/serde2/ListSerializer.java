@@ -139,7 +139,7 @@ public class ListSerializer implements Writable {
                     goTemplate("s.WriteDocument(schema.ListMember(), &smithydocument.Opaque{Value: vv})");
 
             case BIG_INTEGER ->
-                    goTemplate("s.WriteBigInt(schema.ListMember(), vv)");
+                    goTemplate("s.WriteBigInt(schema.ListMember(), &vv)");
             case BIG_DECIMAL ->
                     goTemplate("s.WriteBigDecimal(schema.ListMember(), vv)");
             case MEMBER, OPERATION, RESOURCE, SERVICE ->

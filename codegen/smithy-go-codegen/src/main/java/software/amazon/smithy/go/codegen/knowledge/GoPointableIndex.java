@@ -58,15 +58,7 @@ public class GoPointableIndex implements KnowledgeIndex {
             ShapeType.SET,
             ShapeType.MAP,
             ShapeType.UNION,
-            ShapeType.DOCUMENT,
-
-            // bigInteger maps directly to *big.Int, which is already a
-            // nil-able pointer type -- like blob, it needs no additional
-            // pointer indirection from codegen: nil already means unset.
-            //
-            // bigDecimal maps to smithy.BigDecimal, a plain struct, so it is
-            // NOT here: it gets ordinary struct-member pointer treatment.
-            ShapeType.BIG_INTEGER
+            ShapeType.DOCUMENT
     );
 
     // All types that cannot be dereferenced
@@ -79,10 +71,7 @@ public class GoPointableIndex implements KnowledgeIndex {
 
             // Interfaces
             ShapeType.UNION,
-            ShapeType.DOCUMENT,
-
-            // known pointer type; see INHERENTLY_VALUE above
-            ShapeType.BIG_INTEGER
+            ShapeType.DOCUMENT
     );
 
     // All types types that are comparable to nil
@@ -95,10 +84,7 @@ public class GoPointableIndex implements KnowledgeIndex {
 
             // Interfaces
             ShapeType.UNION,
-            ShapeType.DOCUMENT,
-
-            // known pointer type; see INHERENTLY_VALUE above
-            ShapeType.BIG_INTEGER
+            ShapeType.DOCUMENT
     );
 
 
