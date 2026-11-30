@@ -1,0 +1,9 @@
+{
+    "id": "04a2f77f-7a2f-42af-8838-dabf787c4069",
+    "type": "bugfix",
+    "description": "Fix testing.CompareCBOR rejecting floats and epoch timestamps that use a different but equivalent numeric encoding.",
+    "collapse": false,
+    "modules": [
+        "."
+    ]
+}

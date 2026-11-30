@@ -1,0 +1,9 @@
+{
+    "id": "e2b1c047-04fc-4aab-a811-cfa837b8553b",
+    "type": "bugfix",
+    "description": "Fix rpcv2Cbor deserialization of indefinite-length byte strings.",
+    "collapse": false,
+    "modules": [
+        "."
+    ]
+}

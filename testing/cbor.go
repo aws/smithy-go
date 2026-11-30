@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"math/big"
 	"reflect"
 
 	"github.com/aws/smithy-go/encoding/cbor"
@@ -15,6 +16,12 @@ import (
 // The function signature is tailored for use in smithy protocol tests, where
 // the expected encoding is given in base64, and the actual value to check is
 // passed from the mock HTTP request body.
+//
+// Floating-point values are compared by value rather than by encoding: an
+// expected float matches a float32, float64 or integer that holds exactly the
+// same value. Inside a tag 1 (epoch timestamp), an expected integer also
+// matches a float of exactly the same value. All other integers must be
+// integers.
 func CompareCBOR(actual io.Reader, expect64 string) error {
 	ap, err := io.ReadAll(actual)
 	if err != nil {
@@ -53,9 +60,9 @@ func cmpCBOR(e, a cbor.Value, path string) error {
 	case *cbor.Tag:
 		return cmpTag(v, a, path)
 	case cbor.Float32:
-		return cmpF32(v, a, path)
+		return cmpFloat(float64(v), a, path)
 	case cbor.Float64:
-		return cmpF64(v, a, path)
+		return cmpFloat(float64(v), a, path)
 	default:
 		return fmt.Errorf("%s: unrecognized variant %T", path, e)
 	}
@@ -113,57 +120,66 @@ func cmpTag(e *cbor.Tag, a cbor.Value, path string) error {
 	if e.ID != av.ID {
 		return fmt.Errorf("%s: tag ID %d != %d", path, e.ID, av.ID)
 	}
+
+	// an epoch timestamp may be written as an integer or a float
+	if e.ID == 1 {
+		if _, ok := asBigInt(e.Value); ok {
+			if f, ok := asFloat64(av.Value); ok {
+				return cmpFloat(f, e.Value, path)
+			}
+		}
+	}
+
 	return cmpCBOR(e.Value, av.Value, path)
 }
 
-func cmpF32(e cbor.Float32, a cbor.Value, path string) error {
-	av, ok := a.(cbor.Float32)
-	if !ok {
-		return fmt.Errorf("%s: %T != %T", path, e, a)
-	}
-
-	ebits, abits := math.Float32bits(float32(e)), math.Float32bits(float32(av))
-	if enan, anan := isNaN32(ebits), isNaN32(abits); enan || anan {
-		if enan != anan {
-			return fmt.Errorf("%s: NaN: float32(%x) != float32(%x)", path, ebits, abits)
+func cmpFloat(e float64, a cbor.Value, path string) error {
+	if f, ok := asFloat64(a); ok {
+		if math.IsNaN(e) || math.IsNaN(f) {
+			if math.IsNaN(e) != math.IsNaN(f) {
+				return fmt.Errorf("%s: NaN: %v != %v", path, e, f)
+			}
+			return nil
+		}
+		if math.Float64bits(e) != math.Float64bits(f) {
+			return fmt.Errorf("%s: %v != %v", path, e, f)
 		}
 		return nil
 	}
 
-	if ebits != abits {
-		return fmt.Errorf("%s: float32(%x) != float32(%x)", path, ebits, abits)
-	}
-	return nil
-}
-
-func cmpF64(e cbor.Float64, a cbor.Value, path string) error {
-	av, ok := a.(cbor.Float64)
+	n, ok := asBigInt(a)
 	if !ok {
-		return fmt.Errorf("%s: %T != %T", path, e, a)
+		return fmt.Errorf("%s: %T != %T", path, cbor.Float64(e), a)
 	}
-
-	ebits, abits := math.Float64bits(float64(e)), math.Float64bits(float64(av))
-	if enan, anan := isNaN64(ebits), isNaN64(abits); enan || anan {
-		if enan != anan {
-			return fmt.Errorf("%s: NaN: float64(%x) != float64(%x)", path, ebits, abits)
-		}
-		return nil
+	if math.IsNaN(e) || math.IsInf(e, 0) || (e == 0 && math.Signbit(e)) {
+		return fmt.Errorf("%s: %v != %v", path, e, n)
 	}
-
-	if math.Float64bits(float64(e)) != math.Float64bits(float64(av)) {
-		return fmt.Errorf("%s: float64(%x) != float64(%x)", path, ebits, abits)
+	if new(big.Float).SetInt(n).Cmp(big.NewFloat(e)) != 0 {
+		return fmt.Errorf("%s: %v != %v", path, e, n)
 	}
 	return nil
 }
 
-func isNaN32(f uint32) bool {
-	const infmask = 0x7f800000
-
-	return f&infmask == infmask && f != infmask && f != (1<<31)|infmask
+func asFloat64(v cbor.Value) (float64, bool) {
+	switch f := v.(type) {
+	case cbor.Float32:
+		return float64(f), true
+	case cbor.Float64:
+		return float64(f), true
+	}
+	return 0, false
 }
 
-func isNaN64(f uint64) bool {
-	const infmask = 0x7ff00000_00000000
-
-	return f&infmask == infmask && f != infmask && f != (1<<63)|infmask
+func asBigInt(v cbor.Value) (*big.Int, bool) {
+	switch n := v.(type) {
+	case cbor.Uint:
+		return new(big.Int).SetUint64(uint64(n)), true
+	case cbor.NegInt:
+		// NegInt(0) is the wraparound value -2^64
+		if n == 0 {
+			return new(big.Int).Neg(new(big.Int).Lsh(big.NewInt(1), 64)), true
+		}
+		return new(big.Int).Neg(new(big.Int).SetUint64(uint64(n))), true
+	}
+	return nil, false
 }

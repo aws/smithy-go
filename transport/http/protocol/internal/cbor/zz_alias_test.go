@@ -95,19 +95,21 @@ func TestStringAndMapKeyAreCopiedOutOfPayload(t *testing.T) {
 	}
 }
 
-// An indefinite-length byte string is legal CBOR that ReadBlob does not
-// implement. It must fail cleanly rather than mis-parse into payload memory.
-func TestIndefiniteLengthBlobRejected(t *testing.T) {
-	// h'' with indefinite length: 0x5f <chunks> 0xff
-	payload := []byte{0x5f, 0x42, 0xDE, 0xAD, 0xff}
+func TestIndefiniteLengthBlobIsCopiedOutOfPayload(t *testing.T) {
+	// h'DEADBEEF' as an indefinite-length byte string: 0x5f, two chunks, 0xff
+	payload := []byte{0x5f, 0x42, 0xDE, 0xAD, 0x42, 0xBE, 0xEF, 0xff}
+	want := []byte{0xDE, 0xAD, 0xBE, 0xEF}
 
 	blobSchema := smithy.NewSchema(smithy.ShapeID{Namespace: "test", Name: "B"}, smithy.ShapeTypeBlob, 0)
 
 	d := NewShapeDeserializer(payload)
 	var got []byte
-	err := d.ReadBlob(blobSchema, &got)
-	if err == nil {
-		t.Fatalf("expected an error for an indefinite-length blob, got %x", got)
+	if err := d.ReadBlob(blobSchema, &got); err != nil {
+		t.Fatalf("read blob: %v", err)
 	}
-	t.Logf("indefinite-length blob rejected with: %v", err)
+
+	scribble(payload)
+	if !bytes.Equal(got, want) {
+		t.Errorf("expected %x, got %x", want, got)
+	}
 }
