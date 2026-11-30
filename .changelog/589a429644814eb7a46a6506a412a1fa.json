@@ -1,0 +1,8 @@
+{
+    "id": "589a4296-4481-4eb7-a46a-6506a412a1fa",
+    "type": "bugfix",
+    "description": "Return a generic API error instead of a deserialization error when a query or restXml error response has an empty body.",
+    "modules": [
+        "."
+    ]
+}
