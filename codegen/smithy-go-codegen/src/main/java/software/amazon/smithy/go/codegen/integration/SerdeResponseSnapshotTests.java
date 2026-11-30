@@ -123,7 +123,7 @@ public class SerdeResponseSnapshotTests implements GoIntegration {
             // stands in as the response writer.
             return SmithyGoDependency.SMITHY_PROTOCOL_RESTXML.func("New");
         } else if (Ec2QueryTrait.ID.equals(protocol)) {
-            return SmithyGoDependency.SMITHY_PROTOCOL_EC2QUERY.func("New");
+            return SmithyGoDependency.SMITHY_PROTOCOL_RESTXML.func("New");
         }
         return null;
     }
@@ -377,7 +377,7 @@ public class SerdeResponseSnapshotTests implements GoIntegration {
                         return []byte("<ErrorResponse><Error><Code>" + code + "</Code>" + inner + "</Error></ErrorResponse>")
                     }
                     """);
-            if (AwsQueryTrait.ID.equals(protocol)) {
+            if (isQuery(protocol)) {
                 writer.addUseImports(SmithyGoDependency.SMITHY);
                 writer.addUseImports(SmithyGoDependency.SMITHY_TRAITS);
                 writer.write("""
@@ -387,6 +387,10 @@ public class SerdeResponseSnapshotTests implements GoIntegration {
                                 &smithytraits.HTTP{Method: "POST", URI: "/", Code: 200})
                             return smithy.NewOperationSchema(withHTTP, in, out)
                         }
+                        """);
+            }
+            if (AwsQueryTrait.ID.equals(protocol)) {
+                writer.write("""
 
                         // awsQuery wraps the output in <Op>Response><Op>Result>, unlike restXml's bare output element
                         func serdeRespQueryResultEnvelope(body []byte, op string) []byte {
@@ -398,6 +402,33 @@ public class SerdeResponseSnapshotTests implements GoIntegration {
                                 }
                             }
                             return []byte("<" + op + "Response><" + op + "Result>" + inner + "</" + op + "Result></" + op + "Response>")
+                        }
+                        """);
+            }
+            if (Ec2QueryTrait.ID.equals(protocol)) {
+                writer.write("""
+
+                        // ec2Query wraps the output in <Op>Response> with no Result element
+                        func serdeRespEC2Envelope(body []byte, op string) []byte {
+                            inner := ""
+                            s := strings.TrimSpace(string(body))
+                            if start := strings.Index(s, ">"); start >= 0 {
+                                if end := strings.LastIndex(s, "<"); end > start {
+                                    inner = s[start+1 : end]
+                                }
+                            }
+                            return []byte("<" + op + "Response>" + inner + "</" + op + "Response>")
+                        }
+
+                        func serdeRespEC2ErrorEnvelope(body []byte, code string) []byte {
+                            inner := ""
+                            s := strings.TrimSpace(string(body))
+                            if start := strings.Index(s, ">"); start >= 0 {
+                                if end := strings.LastIndex(s, "<"); end > start {
+                                    inner = s[start+1 : end]
+                                }
+                            }
+                            return []byte("<Response><Errors><Error><Code>" + code + "</Code>" + inner + "</Error></Errors></Response>")
                         }
                         """);
             }
@@ -439,7 +470,7 @@ public class SerdeResponseSnapshotTests implements GoIntegration {
                         "TestCheckResponseSnapshot_Error_" + errorSymbol.getName(), "asymmetric"));
                 continue;
             }
-            if (AwsQueryTrait.ID.equals(settings.getProtocol()) && hasCodeMember(errorShape)) {
+            if (isQuery(settings.getProtocol()) && hasCodeMember(errorShape)) {
                 writables.add(writeSkip(
                         "TestCheckResponseSnapshot_Error_" + errorSymbol.getName(), "member collides with error code"));
                 continue;
@@ -644,9 +675,12 @@ public class SerdeResponseSnapshotTests implements GoIntegration {
             String serviceSchemaRef, Symbol protoNew, String opSchemaRef, String outSchemaRef, ShapeId protocol
     ) {
         var opName = symbolProvider.toSymbol(operation).getName();
-        var wrap = AwsQueryTrait.ID.equals(protocol)
-                ? "    body = serdeRespQueryResultEnvelope(body, \"" + operation.getId().getName() + "\")\n"
-                : "";
+        var wrap = "";
+        if (AwsQueryTrait.ID.equals(protocol)) {
+            wrap = "    body = serdeRespQueryResultEnvelope(body, \"" + operation.getId().getName() + "\")\n";
+        } else if (Ec2QueryTrait.ID.equals(protocol)) {
+            wrap = "    body = serdeRespEC2Envelope(body, \"" + operation.getId().getName() + "\")\n";
+        }
         return goTemplate("""
                 func TestUpdateResponseSnapshot_$name:L(t $testingT:P) {
                     want := $output:W
@@ -785,13 +819,18 @@ public class SerdeResponseSnapshotTests implements GoIntegration {
                 ));
     }
 
-    // The throwaway restXml protocol used for awsQuery needs an @http trait on the op schema, which awsQuery ops lack.
+    private boolean isQuery(ShapeId protocol) {
+        return AwsQueryTrait.ID.equals(protocol) || Ec2QueryTrait.ID.equals(protocol);
+    }
+
+    // The throwaway restXml protocol used for the query protocols needs an @http trait on the op schema, which their
+    // ops lack.
     private String opSchemaCtor(ShapeId protocol) {
         return opSchemaCtor(protocol, "$out:L");
     }
 
     private String opSchemaCtor(ShapeId protocol, String shape) {
-        if (AwsQueryTrait.ID.equals(protocol)) {
+        if (isQuery(protocol)) {
             return "serdeRespQueryOpSchema($op:L, " + shape + ", " + shape + ")";
         }
         return "$newOpSchema:T($op:L, " + shape + ", " + shape + ")";
@@ -802,7 +841,11 @@ public class SerdeResponseSnapshotTests implements GoIntegration {
             return goTemplate("""
                     body = serdeRespSpliceCBORType(t, body, want.ErrorCode())""");
         }
-        if (RestXmlTrait.ID.equals(protocol) || AwsQueryTrait.ID.equals(protocol) || Ec2QueryTrait.ID.equals(protocol)) {
+        if (Ec2QueryTrait.ID.equals(protocol)) {
+            return goTemplate("""
+                    body = serdeRespEC2ErrorEnvelope(body, want.ErrorCode())""");
+        }
+        if (RestXmlTrait.ID.equals(protocol) || AwsQueryTrait.ID.equals(protocol)) {
             return goTemplate("""
                     body = serdeRespXMLErrorEnvelope(body, want.ErrorCode())""");
         }
