@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"sync"
 	"testing"
 
 	"github.com/aws/smithy-go"
@@ -795,23 +796,27 @@ func generateLargePayload(targetSize int) []byte {
 	return buf.Bytes()
 }
 
-var largePayload = generateLargePayload(512 * 1024 * 1024)
+var largePayload = sync.OnceValue(func() []byte {
+	return generateLargePayload(512 * 1024 * 1024)
+})
 
 func BenchmarkLargePayload_Old(b *testing.B) {
-	b.SetBytes(int64(len(largePayload)))
+	payload := largePayload()
+	b.SetBytes(int64(len(payload)))
 	b.ReportAllocs()
 	for b.Loop() {
-		if _, err := oldDeserialize(largePayload); err != nil {
+		if _, err := oldDeserialize(payload); err != nil {
 			b.Fatal(err)
 		}
 	}
 }
 
 func BenchmarkLargePayload_New(b *testing.B) {
-	b.SetBytes(int64(len(largePayload)))
+	payload := largePayload()
+	b.SetBytes(int64(len(payload)))
 	b.ReportAllocs()
 	for b.Loop() {
-		if _, err := newDeserialize(largePayload); err != nil {
+		if _, err := newDeserialize(payload); err != nil {
 			b.Fatal(err)
 		}
 	}

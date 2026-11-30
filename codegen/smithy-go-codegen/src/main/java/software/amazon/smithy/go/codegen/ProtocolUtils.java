@@ -17,6 +17,7 @@ import software.amazon.smithy.model.knowledge.TopDownIndex;
 import software.amazon.smithy.model.shapes.ShapeId;
 import software.amazon.smithy.protocoltests.traits.HttpRequestTestsTrait;
 import software.amazon.smithy.protocoltests.traits.HttpResponseTestsTrait;
+import software.amazon.smithy.protocoltests.traits.eventstream.EventStreamTestsTrait;
 import software.amazon.smithy.utils.SetUtils;
 
 public final class ProtocolUtils {
@@ -32,7 +33,9 @@ public final class ProtocolUtils {
                 .anyMatch(it -> it.hasTrait(HttpRequestTestsTrait.class));
         var hasResponseTests = operations.stream()
                 .anyMatch(it -> it.hasTrait(HttpResponseTestsTrait.class));
-        if (hasRequestTests || hasResponseTests) {
+        var hasEventStreamTests = operations.stream()
+                .anyMatch(it -> it.hasTrait(EventStreamTestsTrait.class));
+        if (hasRequestTests || hasResponseTests || hasEventStreamTests) {
             ctx.writerDelegator().useFileWriter("protocol_test.go", ctx.settings().getModuleName(), writer -> {
                 writer.addUseImports(SmithyGoDependency.CONTEXT);
                 writer.addUseImports(SmithyGoDependency.FMT);

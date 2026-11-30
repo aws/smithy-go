@@ -21,12 +21,14 @@ import software.amazon.smithy.go.codegen.SmithyGoDependency;
 import software.amazon.smithy.model.Model;
 import software.amazon.smithy.model.knowledge.EventStreamIndex;
 import software.amazon.smithy.model.knowledge.EventStreamInfo;
+import software.amazon.smithy.model.knowledge.ServiceIndex;
 import software.amazon.smithy.model.knowledge.TopDownIndex;
 import software.amazon.smithy.model.node.ObjectNode;
 import software.amazon.smithy.model.shapes.MemberShape;
 import software.amazon.smithy.model.shapes.OperationShape;
 import software.amazon.smithy.model.shapes.ServiceShape;
 import software.amazon.smithy.model.shapes.Shape;
+import software.amazon.smithy.model.shapes.ShapeId;
 import software.amazon.smithy.model.shapes.StructureShape;
 import software.amazon.smithy.model.shapes.UnionShape;
 import software.amazon.smithy.protocoltests.traits.AppliesTo;
@@ -80,6 +82,10 @@ public class EventStreamProtocolTestGenerator {
         this.symbolProvider = ctx.symbolProvider();
         this.delegator = (GoDelegator) ctx.writerDelegator();
         this.eventStreamIndex = EventStreamIndex.of(model);
+    }
+
+    private boolean usesSigV4() {
+        return ServiceIndex.of(model).getAuthSchemes(service).containsKey(ShapeId.from("aws.auth#sigv4"));
     }
 
     public void generateProtocolTests() {
@@ -137,6 +143,22 @@ public class EventStreamProtocolTestGenerator {
         writer.addUseImports(SmithyGoDependency.SYNC);
         // FUTURE(serde2): event stream runtime goes over to smithy so this will go away
         writer.addUseImports(AWS_EVENTSTREAM);
+
+        String readRequestEventsBody = usesSigV4()
+                ? """
+                        // Skip empty end-of-stream frames
+                        if len(msg.Payload) == 0 {
+                            continue
+                        }
+
+                        // Unwrap: the payload is the actual event message
+                        inner, err := decoder.Decode(bytes.NewReader(msg.Payload), make([]byte, 1024))
+                        if err != nil {
+                            return msgs, err
+                        }
+                        msgs = append(msgs, inner)
+                        """
+                : "msgs = append(msgs, msg)\n";
 
         writer.write("""
                 // eventstreamMockHTTPClient implements aws.HTTPClient for event stream testing.
@@ -227,22 +249,11 @@ public class EventStreamProtocolTestGenerator {
                             return msgs, err
                         }
 
-                        // Skip empty end-of-stream frames
-                        if len(msg.Payload) == 0 {
-                            continue
-                        }
-
-                        // Unwrap: the payload is the actual event message
-                        inner, err := decoder.Decode(bytes.NewReader(msg.Payload), make([]byte, 1024))
-                        if err != nil {
-                            return msgs, err
-                        }
-                        msgs = append(msgs, inner)
-                    }
+$L                    }
                     return msgs, nil
                 }
 
-                """);
+                """, readRequestEventsBody);
     }
 
     private void generateTestFile(GoWriter writer, OperationShape operation, List<EventStreamTestCase> testCases) {
@@ -345,10 +356,15 @@ public class EventStreamProtocolTestGenerator {
             writer.write("");
 
             // Create client with mock — provide fake creds for signing
-            writer.addUseImports(AWS_CREDENTIALS);
+            var signed = usesSigV4();
+            if (signed) {
+                writer.addUseImports(AWS_CREDENTIALS);
+            }
             writer.openBlock("client := New(Options{", "})", () -> {
                 writer.write("HTTPClient: mock,");
-                writer.write("Credentials: credentials.NewStaticCredentialsProvider(\"AKID\", \"SECRET\", \"SESSION\"),");
+                if (signed) {
+                    writer.write("Credentials: credentials.NewStaticCredentialsProvider(\"AKID\", \"SECRET\", \"SESSION\"),");
+                }
                 writer.write("EndpointResolverV2: &protocolTestEndpointResolver{URL: \"http://localhost\"},");
                 writer.openBlock("APIOptions: []func(*middleware.Stack) error{", "},", () -> {
                     writer.openBlock("func(s *middleware.Stack) error {", "},", () -> {
@@ -678,6 +694,13 @@ public class EventStreamProtocolTestGenerator {
                                 writer.write("t.Errorf(\"request event %d: payload mismatch: %v\", $L, err)", eventIdx));
                         return;
                     }
+                    if (isCborBody(event)) {
+                        writer.addImport("bytes", "bytes");
+                        writer.addUseImports(SmithyGoDependency.SMITHY_TESTING);
+                        writer.openBlock("if err := smithytesting.CompareCBOR(bytes.NewReader(requestMsgs[$L].Payload), $S); err != nil {", "}", eventIdx, body, () ->
+                                writer.write("t.Errorf(\"request event %d: payload mismatch: %v\", $L, err)", eventIdx));
+                        return;
+                    }
                     writer.addImport("bytes", "bytes");
                     writer.openBlock("if !bytes.Equal(requestMsgs[$L].Payload, []byte($S)) {", "}", eventIdx, body, () ->
                             writer.write("t.Errorf(\"request event %d: payload mismatch\", $L)", eventIdx));
@@ -685,6 +708,10 @@ public class EventStreamProtocolTestGenerator {
             }
             idx++;
         }
+    }
+
+    private static boolean isCborBody(Event event) {
+        return event.getBodyMediaType().map("application/cbor"::equalsIgnoreCase).orElse(false);
     }
 
     private void generateMessageLiteral(GoWriter writer, Event event) {
@@ -713,8 +740,14 @@ public class EventStreamProtocolTestGenerator {
                 });
             }
 
-            event.getBody().ifPresent(body ->
-                    writer.write("Payload: []byte($S),", body));
+            event.getBody().ifPresent(body -> {
+                if (isCborBody(event)) {
+                    writer.addImport("encoding/base64", "base64");
+                    writer.write("Payload: func() []byte { p, err := base64.StdEncoding.DecodeString($S); if err != nil { panic(err) }; return p }(),", body);
+                    return;
+                }
+                writer.write("Payload: []byte($S),", body);
+            });
         });
     }
 

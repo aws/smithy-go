@@ -19,6 +19,8 @@ import software.amazon.smithy.model.knowledge.TopDownIndex;
 import software.amazon.smithy.model.shapes.OperationShape;
 import software.amazon.smithy.model.shapes.ServiceShape;
 import software.amazon.smithy.model.shapes.StructureShape;
+import software.amazon.smithy.model.traits.HttpPrefixHeadersTrait;
+import software.amazon.smithy.model.traits.ProtocolDefinitionTrait;
 import software.amazon.smithy.protocoltests.traits.HttpMessageTestCase;
 import software.amazon.smithy.protocoltests.traits.HttpRequestTestCase;
 import software.amazon.smithy.protocoltests.traits.HttpRequestTestsTrait;
@@ -139,7 +141,7 @@ public class HttpProtocolTestGenerator {
                                     .operation(operation)
                                     .testCases(testCases)
                                     .shapeValueGeneratorConfig(ShapeValueGenerator.Config.builder()
-                                            .normalizeHttpPrefixHeaderKeys(true).build())
+                                            .normalizeHttpPrefixHeaderKeys(normalizeHttpPrefixHeaderKeys()).build())
                                     .build()
                                     .generateTestFunction(writer);
                         });
@@ -154,7 +156,7 @@ public class HttpProtocolTestGenerator {
                                     .operation(operation)
                                     .testCases(serdBenchmarkCases)
                                     .shapeValueGeneratorConfig(ShapeValueGenerator.Config.builder()
-                                            .normalizeHttpPrefixHeaderKeys(true).build())
+                                            .normalizeHttpPrefixHeaderKeys(normalizeHttpPrefixHeaderKeys()).build())
                                     .build()
                                     .generateSerdBenchmarkFunction(writer);
                         });
@@ -285,6 +287,18 @@ public class HttpProtocolTestGenerator {
                     }
                     """);
         });
+    }
+
+    private boolean normalizeHttpPrefixHeaderKeys() {
+        var protocol = settings.getProtocol();
+        if (protocol == null) {
+            return true;
+        }
+
+        return model.getShape(protocol)
+                .flatMap(shape -> shape.getTrait(ProtocolDefinitionTrait.class))
+                .map(def -> def.getTraits().contains(HttpPrefixHeadersTrait.ID))
+                .orElse(true);
     }
 
     private <T extends HttpMessageTestCase> List<T> filterProtocolTestCases(List<T> testCases) {
