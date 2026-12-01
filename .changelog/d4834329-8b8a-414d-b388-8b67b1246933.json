@@ -1,9 +1,0 @@
-{
-    "id": "d4834329-8b8a-414d-b388-8b67b1246933",
-    "type": "bugfix",
-    "description": "Fix a panic in rpcv2 when a response for an operation with no output has a non-empty body.",
-    "collapse": false,
-    "modules": [
-        "."
-    ]
-}
