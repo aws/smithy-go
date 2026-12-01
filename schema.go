@@ -229,13 +229,7 @@ func (s *Schema) Members() map[string]*Schema {
 		return nil
 	}
 
-	if ms.byName != nil {
-		return ms.byName
-	}
-	if p := ms.cache.Load(); p != nil {
-		return *p
-	}
-	return ms.buildMap()
+	return ms.nameMap()
 }
 
 // OperationSchema describes an operation, which is essentially its own schema

@@ -255,6 +255,35 @@ func TestStaticSchemaManyMembers(t *testing.T) {
 	}
 }
 
+func TestStaticSchemaLargeShapeWithoutHash(t *testing.T) {
+	const n = 1500
+	list := make([]*Schema, n)
+	for i := range list {
+		s := NewStaticSchema(StaticSchema{Member: fmt.Sprintf("Member%d", i), ID: &idString, Type: ShapeTypeString, Ext: new(SchemaExtensions)})
+		list[i] = &s
+	}
+
+	shape := NewStaticSchema(StaticSchema{ID: &idStruct, Members: &SchemaMembers{List: list}, Type: ShapeTypeStructure, Ext: new(SchemaExtensions)})
+	for i, m := range list {
+		if got := shape.Member(m.d.Member); got != m {
+			t.Fatalf("Member(%q) = %p, want %p (index %d)", m.d.Member, got, m, i)
+		}
+	}
+	if shape.Member("Member1500") != nil || shape.Member("") != nil {
+		t.Error("Member found a member that does not exist")
+	}
+
+	members := shape.Members()
+	if len(members) != n {
+		t.Fatalf("len(Members()) = %d, want %d", len(members), n)
+	}
+	for _, m := range list {
+		if members[m.d.Member] != m {
+			t.Fatalf("Members()[%q] is not the member", m.d.Member)
+		}
+	}
+}
+
 func TestEventStreamDetection(t *testing.T) {
 	stream := NewSchema(ShapeID{Namespace: "test", Name: "Stream"}, ShapeTypeUnion, 0, testStreaming{})
 	out := NewSchema(ShapeID{Namespace: "test", Name: "Out"}, ShapeTypeStructure, 1)

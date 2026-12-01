@@ -35,7 +35,8 @@ import software.amazon.smithy.utils.StringUtils;
 public class StaticSchemasGenerator implements Writable {
     private static final String PRELUDE_NAMESPACE = "smithy.api";
 
-    // Shapes with more members than this get a lookup table; the runtime scans the others (staticLinearMemberLimit).
+    // Shapes with more members than this get a lookup table if one can be found; the runtime scans the others
+    // (staticLinearMemberLimit).
     private static final int LINEAR_MEMBER_LIMIT = 8;
     private static final int MAX_SEED = 1 << 17;
     private static final int MAX_SLOTS = 1 << 16;
@@ -220,33 +221,55 @@ public class StaticSchemasGenerator implements Writable {
 
     private void buildNameHash(Entry entry) {
         var names = entry.members.stream().map(MemberShape::getMemberName).toList();
+        var table = findNameHash(names);
+        if (table == null) {
+            return;
+        }
+
+        entry.slots = table.slots();
+        entry.seed = table.seed();
+    }
+
+    record NameHash(int[] slots, long seed) {
+    }
+
+    /**
+     * Searches for a seed under which no two names share a slot, growing the table when none is found.
+     *
+     * @param names the member names, in definition order
+     * @return the table, or null if there is no perfect hash within the search limits, which is the case for very
+     *         large shapes such as the EC2 instance type enum. The runtime looks those up through a map.
+     */
+    static NameHash findNameHash(List<String> names) {
         int size = 1;
         while (size < 2 * names.size()) {
             size <<= 1;
         }
 
-        // Searches for a seed under which no two names share a slot, growing the table when none is found.
+        var used = new int[names.size()];
         for (; size <= MAX_SLOTS; size <<= 1) {
+            var table = new int[size];
             for (long seed = 1; seed < MAX_SEED; seed++) {
-                var table = new int[size];
-                boolean ok = true;
-                for (int i = 0; i < names.size(); i++) {
-                    int slot = (int) (StaticNameHash.hash(names.get(i), seed) & (size - 1));
+                int placed = 0;
+                for (; placed < names.size(); placed++) {
+                    int slot = (int) (StaticNameHash.hash(names.get(placed), seed) & (size - 1));
                     if (table[slot] != 0) {
-                        ok = false;
                         break;
                     }
                     // slot value is the member's position + 1, so that 0 can mean empty
-                    table[slot] = i + 1;
+                    table[slot] = placed + 1;
+                    used[placed] = slot;
                 }
-                if (ok) {
-                    entry.slots = table;
-                    entry.seed = seed;
-                    return;
+                if (placed == names.size()) {
+                    return new NameHash(table, seed);
+                }
+
+                for (int i = 0; i < placed; i++) {
+                    table[used[i]] = 0;
                 }
             }
         }
-        throw new IllegalStateException("no perfect hash found for " + entry.varName);
+        return null;
     }
 
     private Entry targetEntry(MemberShape member) {

@@ -36,7 +36,10 @@ type SchemaMembers struct {
 	// always comes before its value.
 	List []*Schema
 
-	// Hash is an optional lookup table over the member names.
+	// Hash is an optional lookup table over the member names. Generated code
+	// omits it for shapes with at most staticLinearMemberLimit members, which
+	// are scanned, and for shapes too large to have a perfect hash, which are
+	// looked up through a map built on first use.
 	Hash *MemberHash
 
 	byName map[string]*Schema // schemas built with NewSchema only
@@ -89,12 +92,26 @@ func (ms *SchemaMembers) lookup(name string) *Schema {
 		return ms.byName[name]
 	}
 
+	if len(ms.List) > staticLinearMemberLimit {
+		return ms.nameMap()[name]
+	}
+
 	for _, m := range ms.List {
 		if m.d.Member == name {
 			return m
 		}
 	}
 	return nil
+}
+
+func (ms *SchemaMembers) nameMap() map[string]*Schema {
+	if ms.byName != nil {
+		return ms.byName
+	}
+	if p := ms.cache.Load(); p != nil {
+		return *p
+	}
+	return ms.buildMap()
 }
 
 //go:noinline
