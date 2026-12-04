@@ -158,7 +158,7 @@ func (p *Protocol) deserializeError(types *smithy.TypeRegistry, resp *smithyhttp
 	}
 
 	if len(errorBody) > 0 {
-		sd := internalxml.NewShapeDeserializer(errorBody)
+		sd := internalxml.NewErrorShapeDeserializer(errorBody, "Code")
 		if err := perr.Deserialize(sd); err != nil {
 			return &smithy.DeserializationError{Err: err}
 		}

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"math/big"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -85,6 +86,10 @@ type ShapeDeserializer struct {
 	// struct context we grab it so we can read any @xmlAttributes
 	currStart *xml.StartElement
 	currAttr  *string
+
+	// protocol elements that sit beside the members of an error structure
+	// and must not be matched to a member by a case-insensitive comparison
+	reserved []string
 }
 
 var _ smithy.ShapeDeserializer = (*ShapeDeserializer)(nil)
@@ -95,6 +100,17 @@ func NewShapeDeserializer(p []byte) *ShapeDeserializer {
 		dec:   xml.NewDecoder(bytes.NewReader(p)),
 		stack: serde.NewStack[deserCtx](),
 	}
+}
+
+// NewErrorShapeDeserializer returns a new ShapeDeserializer for the body of an
+// error. Elements of the error body that the protocol defines itself, named by
+// reserved, are only read as members of the error structure when their name
+// matches a member exactly, so a member named code does not read the
+// protocol's Code element.
+func NewErrorShapeDeserializer(p []byte, reserved ...string) *ShapeDeserializer {
+	d := NewShapeDeserializer(p)
+	d.reserved = reserved
+	return d
 }
 
 // NewShapeDeserializerAtElement scans payload for the first element named
@@ -146,6 +162,20 @@ func findMember(schema *smithy.Schema, elemName string) *smithy.Schema {
 	return nil
 }
 
+func (d *ShapeDeserializer) findStructMember(schema *smithy.Schema, elemName string) *smithy.Schema {
+	if d.stack.Len() == 1 && slices.Contains(d.reserved, elemName) {
+		for _, m := range schema.Members() {
+			if xmlMemberName(m) == elemName {
+				return m
+			}
+		}
+
+		return nil
+	}
+
+	return findMember(schema, elemName)
+}
+
 // ReadStruct implements [smithy.ShapeDeserializer].
 func (d *ShapeDeserializer) ReadStruct(s *smithy.Schema) error {
 	if err := d.ensureStart(); err != nil {
@@ -178,7 +208,7 @@ func (d *ShapeDeserializer) ReadStructMember() (*smithy.Schema, error) {
 			return nil, nil
 		}
 
-		member := findMember(ctx.schema, start.Name.Local)
+		member := d.findStructMember(ctx.schema, start.Name.Local)
 		if member == nil {
 			if err := d.skip(); err != nil {
 				return nil, err
@@ -657,6 +687,9 @@ func (d *ShapeDeserializer) chardata() (string, error) {
 		// future ReadWhatevers don't have to think about that
 		case xml.EndElement:
 			return buf.String(), nil
+
+		case xml.Comment, xml.ProcInst, xml.Directive:
+			continue
 
 		default:
 			return "", fmt.Errorf("unexpected token %T", tok)
