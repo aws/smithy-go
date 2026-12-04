@@ -145,11 +145,11 @@ func (s *ShapeSerializer) WriteBigInt(schema *smithy.Schema, v *big.Int) {
 // XML-based protocols carry a bigDecimal as its decimal text representation
 // inside the element, the same as float and double. The text keeps the scale of the value and uses
 // exponent notation where plain notation could not.
-func (s *ShapeSerializer) WriteBigDecimal(schema *smithy.Schema, v smithy.BigDecimal) {
-	if v.Mantissa == nil {
+func (s *ShapeSerializer) WriteBigDecimal(schema *smithy.Schema, v *smithy.BigDecimal) {
+	if v == nil || v.Mantissa == nil {
 		return
 	}
-	text, err := bignum.FormatDecimal(v)
+	text, err := bignum.FormatDecimal(*v)
 	if err != nil {
 		s.setErr(fmt.Errorf("serialize bigDecimal: %w", err))
 		return

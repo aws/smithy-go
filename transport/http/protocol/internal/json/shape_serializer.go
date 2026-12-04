@@ -396,12 +396,12 @@ func (s *ShapeSerializer) WriteBigInt(schema *smithy.Schema, v *big.Int) {
 // [Options.UseStringForArbitraryPrecision] is set, else as a JSON number. In
 // both cases the value's full decimal text is emitted, so no precision or
 // scale is lost by this codec.
-func (s *ShapeSerializer) WriteBigDecimal(schema *smithy.Schema, v smithy.BigDecimal) {
-	if v.Mantissa == nil {
+func (s *ShapeSerializer) WriteBigDecimal(schema *smithy.Schema, v *smithy.BigDecimal) {
+	if v == nil || v.Mantissa == nil {
 		s.WriteNil(schema)
 		return
 	}
-	text, err := bignum.FormatDecimal(v)
+	text, err := bignum.FormatDecimal(*v)
 	if err != nil {
 		s.setErr(fmt.Errorf("serialize bigDecimal: %w", err))
 		return

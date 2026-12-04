@@ -112,29 +112,10 @@ public class StructureDeserializer implements Writable {
             case BLOB ->
                     writer.write("return d.ReadBlob($L, &$L)", schemaName, ident);
 
-            case BIG_INTEGER -> {
-                if (nilIndex.isNillable(member)) {
+            case BIG_INTEGER ->
                     writer.write("return d.ReadBigInt($L, &$L)", schemaName, ident);
-                } else {
-                    String valueIdent = ctx.symbolProvider().toMemberName(member) + "Value";
-                    writer.openBlock("{", "}", () -> {
-                        writer.write("var $L *$T", valueIdent, ctx.symbolProvider().toSymbol(target));
-                        writer.write("if err := d.ReadBigInt($L, &$L); err != nil { return err }",
-                                schemaName, valueIdent);
-                        writer.write("$L = *$L", ident, valueIdent);
-                    });
-                    writer.write("return nil");
-                }
-            }
-            case BIG_DECIMAL -> {
-                if (nilIndex.isNillable(member)) {
-                    writer.write("""
-                            $1L = &$2T{}
-                            return d.ReadBigDecimal($3L, $1L)""", ident, ctx.symbolProvider().toSymbol(target), schemaName);
-                } else {
+            case BIG_DECIMAL ->
                     writer.write("return d.ReadBigDecimal($L, &$L)", schemaName, ident);
-                }
-            }
 
             case LIST, SET, MAP, UNION ->
                     writer.write("return deserialize$L(d, $L, &$L)", target.getId().getName(), schemaName, ident);

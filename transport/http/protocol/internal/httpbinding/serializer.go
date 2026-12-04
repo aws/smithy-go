@@ -640,13 +640,13 @@ func (s *ShapeSerializer) WriteBigInt(schema *smithy.Schema, v *big.Int) {
 }
 
 // WriteBigDecimal implements [smithy.ShapeSerializer].
-func (s *ShapeSerializer) WriteBigDecimal(schema *smithy.Schema, v smithy.BigDecimal) {
-	if v.Mantissa == nil {
+func (s *ShapeSerializer) WriteBigDecimal(schema *smithy.Schema, v *smithy.BigDecimal) {
+	if v == nil || v.Mantissa == nil {
 		s.input.WriteBigDecimal(schema, v)
 		return
 	}
 
-	text, err := bignum.FormatDecimal(v)
+	text, err := bignum.FormatDecimal(*v)
 	if err != nil {
 		s.setErr(fmt.Errorf("serialize bigDecimal: %w", err))
 		return

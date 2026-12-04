@@ -139,7 +139,7 @@ func (s *ShapeSerializer) WriteBigInt(schema *smithy.Schema, v *big.Int) {
 }
 
 // WriteBigDecimal implements [smithy.ShapeSerializer].
-func (s *ShapeSerializer) WriteBigDecimal(schema *smithy.Schema, v smithy.BigDecimal) {
+func (s *ShapeSerializer) WriteBigDecimal(schema *smithy.Schema, v *smithy.BigDecimal) {
 	s.inner.WriteBigDecimal(schema, v)
 }
 

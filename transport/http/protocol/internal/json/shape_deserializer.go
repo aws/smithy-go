@@ -682,7 +682,7 @@ func (d *ShapeDeserializer) ReadBigInt(s *smithy.Schema, v **big.Int) error {
 // Both the JSON number and JSON string encodings are accepted regardless of
 // [Options.UseStringForArbitraryPrecision]. Both precision and scale survive,
 // since the mantissa/exponent decomposition is exact.
-func (d *ShapeDeserializer) ReadBigDecimal(s *smithy.Schema, v *smithy.BigDecimal) error {
+func (d *ShapeDeserializer) ReadBigDecimal(s *smithy.Schema, v **smithy.BigDecimal) error {
 	if isNil, err := d.ReadNil(s); isNil || err != nil {
 		return err
 	}
@@ -698,7 +698,7 @@ func (d *ShapeDeserializer) ReadBigDecimal(s *smithy.Schema, v *smithy.BigDecima
 	if err != nil {
 		return fmt.Errorf("deserialize bigDecimal: %w", err)
 	}
-	*v = dec
+	*v = &dec
 	return nil
 }
 

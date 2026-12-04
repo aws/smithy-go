@@ -881,7 +881,7 @@ func (d *ShapeDeserializer) readByteString() ([]byte, error) {
 //
 // [smithy.BigDecimal] already holds a mantissa and exponent, so this is a
 // direct decode with no text conversion.
-func (d *ShapeDeserializer) ReadBigDecimal(s *smithy.Schema, v *smithy.BigDecimal) error {
+func (d *ShapeDeserializer) ReadBigDecimal(s *smithy.Schema, v **smithy.BigDecimal) error {
 	if isNil, err := d.ReadNil(s); isNil || err != nil {
 		return err
 	}
@@ -895,7 +895,7 @@ func (d *ShapeDeserializer) ReadBigDecimal(s *smithy.Schema, v *smithy.BigDecima
 		if err != nil {
 			return err
 		}
-		*v = smithy.BigDecimal{Mantissa: n, Exp: 0}
+		*v = &smithy.BigDecimal{Mantissa: n, Exp: 0}
 		return nil
 	}
 
@@ -942,7 +942,7 @@ func (d *ShapeDeserializer) ReadBigDecimal(s *smithy.Schema, v *smithy.BigDecima
 		d.off++
 	}
 
-	*v = smithy.BigDecimal{Mantissa: mantissa, Exp: exponent}
+	*v = &smithy.BigDecimal{Mantissa: mantissa, Exp: exponent}
 	return nil
 }
 

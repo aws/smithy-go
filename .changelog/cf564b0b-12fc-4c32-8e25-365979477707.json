@@ -1,0 +1,8 @@
+{
+    "id": "cf564b0b-12fc-4c32-8e25-365979477707",
+    "type": "feature",
+    "description": "Support arbitrary-precision numbers (bigInteger and bigDecimal) under schema serde.",
+    "modules": [
+        "."
+    ]
+}

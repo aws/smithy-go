@@ -282,8 +282,8 @@ func (s *ShapeSerializer) writeBignum(v *big.Int) {
 // RFC 8949 tag 4 decimal fraction: a two-element array of [exponent, mantissa]
 // denoting mantissa * 10**exponent. [smithy.BigDecimal] already holds exactly
 // those two parts, so this is a direct encode with no conversion.
-func (s *ShapeSerializer) WriteBigDecimal(schema *smithy.Schema, v smithy.BigDecimal) {
-	if v.Mantissa == nil {
+func (s *ShapeSerializer) WriteBigDecimal(schema *smithy.Schema, v *smithy.BigDecimal) {
+	if v == nil || v.Mantissa == nil {
 		s.WriteNil(schema)
 		return
 	}

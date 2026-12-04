@@ -101,7 +101,7 @@ public class MapSerializer implements Writable {
             case BIG_INTEGER ->
                     wrapNilCheck(goTemplate("s.WriteBigInt(schema.MapValue(), vv)"));
             case BIG_DECIMAL ->
-                    wrapNilCheck(goTemplate("s.WriteBigDecimal(schema.MapValue(), *vv)"));
+                    wrapNilCheck(goTemplate("s.WriteBigDecimal(schema.MapValue(), vv)"));
             case MEMBER, OPERATION, RESOURCE, SERVICE ->
                     throw new CodegenException("invalid shape type " + value.getType());
         };
@@ -141,7 +141,7 @@ public class MapSerializer implements Writable {
 
             // dense values are values, not pointers
             case BIG_INTEGER ->
-                    goTemplate("s.WriteBigInt(schema.MapValue(), &vv)");
+                    goTemplate("s.WriteBigInt(schema.MapValue(), vv)");
             case BIG_DECIMAL ->
                     goTemplate("s.WriteBigDecimal(schema.MapValue(), vv)");
             case MEMBER, OPERATION, RESOURCE, SERVICE ->

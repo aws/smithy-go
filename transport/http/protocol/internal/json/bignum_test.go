@@ -27,13 +27,13 @@ func mustInt(t *testing.T, s string) *big.Int {
 	return n
 }
 
-func mustDecimal(t *testing.T, s string) smithy.BigDecimal {
+func mustDecimal(t *testing.T, s string) *smithy.BigDecimal {
 	t.Helper()
 	d, err := bignum.ParseDecimal([]byte(s))
 	if err != nil {
 		t.Fatalf("ParseDecimal(%q): %v", s, err)
 	}
-	return d
+	return &d
 }
 
 // awsJson/restJson1 keep arbitrary-precision numbers as JSON numbers.
@@ -125,7 +125,7 @@ func TestReadBigDecimal_ExponentNotation(t *testing.T) {
 				d := NewShapeDeserializer([]byte(body))
 				defer d.Close()
 
-				var got smithy.BigDecimal
+				var got *smithy.BigDecimal
 				err := d.DirectReadStruct(root, func(m *smithy.Schema) error {
 					return d.ReadBigDecimal(m, &got)
 				})
@@ -154,7 +154,7 @@ func TestReadBignum_AcceptsNumberAndString(t *testing.T) {
 			defer d.Close()
 
 			var gotInt *big.Int
-			var gotDec smithy.BigDecimal
+			var gotDec *smithy.BigDecimal
 			err := d.DirectReadStruct(root, func(m *smithy.Schema) error {
 				switch m.MemberName() {
 				case "i":
@@ -262,7 +262,7 @@ func TestBignumDigitLimitBoundaryRoundTrip(t *testing.T) {
 			defer de.Close()
 
 			var gotInt *big.Int
-			var gotDec smithy.BigDecimal
+			var gotDec *smithy.BigDecimal
 			err := de.DirectReadStruct(root, func(m *smithy.Schema) error {
 				if m.MemberName() == "i" {
 					return de.ReadBigInt(m, &gotInt)
@@ -292,7 +292,7 @@ func TestWriteBignum_DigitLimitRecordsError(t *testing.T) {
 	defer s.Close()
 	s.WriteStruct(root)
 	s.WriteBigInt(im, tooBig)
-	s.WriteBigDecimal(dm, smithy.BigDecimal{Mantissa: tooBig})
+	s.WriteBigDecimal(dm, &smithy.BigDecimal{Mantissa: tooBig})
 	s.WriteBigDecimal(dm, mustDecimal(t, "1.5"))
 	s.CloseStruct()
 
@@ -382,7 +382,7 @@ func TestReadBignum_StrictGrammar(t *testing.T) {
 			defer d.Close()
 
 			var gotInt *big.Int
-			var gotDec smithy.BigDecimal
+			var gotDec *smithy.BigDecimal
 			err := d.DirectReadStruct(root, func(m *smithy.Schema) error {
 				if m.MemberName() == "i" {
 					return d.ReadBigInt(m, &gotInt)

@@ -765,7 +765,7 @@ func (d *ShapeDeserializer) ReadBigInt(_ *smithy.Schema, v **big.Int) error {
 }
 
 // ReadBigDecimal implements [smithy.ShapeDeserializer].
-func (d *ShapeDeserializer) ReadBigDecimal(_ *smithy.Schema, v *smithy.BigDecimal) error {
+func (d *ShapeDeserializer) ReadBigDecimal(_ *smithy.Schema, v **smithy.BigDecimal) error {
 	text, err := d.chardata()
 	if err != nil {
 		return err
@@ -774,6 +774,6 @@ func (d *ShapeDeserializer) ReadBigDecimal(_ *smithy.Schema, v *smithy.BigDecima
 	if err != nil {
 		return fmt.Errorf("deserialize bigDecimal: %w", err)
 	}
-	*v = dec
+	*v = &dec
 	return nil
 }

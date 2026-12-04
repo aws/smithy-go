@@ -99,9 +99,9 @@ public final class StructureSerializer implements Writable {
                     writer.write("if $2L != nil { s.WriteBlob($1L, $2L) }", schemaName, ident);
 
             case BIG_INTEGER ->
-                    writeBigInteger(writer, isNillable, isRequired, ident, schemaName);
+                    writer.write("if $2L != nil { s.WriteBigInt($1L, $2L) }", schemaName, ident);
             case BIG_DECIMAL ->
-                    writeBigDecimal(writer, isNillable, isRequired, ident, schemaName);
+                    writer.write("if $2L != nil { s.WriteBigDecimal($1L, $2L) }", schemaName, ident);
 
             case LIST, SET, MAP, UNION ->
                     writer.write("if $3L != nil { serialize$1L(s, $2L, $3L) }", target.getId().getName(), schemaName, ident);
@@ -133,30 +133,6 @@ public final class StructureSerializer implements Writable {
             } else {
                 writer.write("if $1L != " + zeroValue + " { s.$3L($2L, $1L) }", ident, schemaName, writeMethod);
             }
-        }
-    }
-
-    private void writeBigInteger(GoWriter writer, boolean isNillable, boolean isRequired, String ident,
-                                 String schemaName) {
-        if (isNillable) {
-            writer.write("if $1L != nil { s.WriteBigInt($2L, $1L) }", ident, schemaName);
-        } else if (isRequired) {
-            writer.write("s.WriteBigInt($2L, &$1L)", ident, schemaName);
-        } else {
-            writer.write("if $1L.Sign() != 0 { s.WriteBigInt($2L, &$1L) }", ident, schemaName);
-        }
-    }
-
-    // smithy.BigDecimal is a plain struct, so its zero-checking depends on
-    // whether this member is pointable.
-    private void writeBigDecimal(GoWriter writer, boolean isNillable, boolean isRequired, String ident,
-                                  String schemaName) {
-        if (isNillable) {
-            writer.write("if $1L != nil { s.WriteBigDecimal($2L, *$1L) }", ident, schemaName);
-        } else if (isRequired) {
-            writer.write("s.WriteBigDecimal($2L, $1L)", ident, schemaName);
-        } else {
-            writer.write("if $1L.Mantissa != nil { s.WriteBigDecimal($2L, $1L) }", ident, schemaName);
         }
     }
 }

@@ -135,11 +135,11 @@ func TestSerializeBignumBindings(t *testing.T) {
 		return n
 	}
 	s.WriteStruct(in)
-	s.WriteBigDecimal(in.Member("label"), smithy.BigDecimal{Mantissa: bigInt("15"), Exp: 3})
+	s.WriteBigDecimal(in.Member("label"), &smithy.BigDecimal{Mantissa: bigInt("15"), Exp: 3})
 	s.WriteBigInt(in.Member("header"), bigInt("-123456789012345678901234567890"))
-	s.WriteBigDecimal(in.Member("query"), smithy.BigDecimal{Mantissa: bigInt("12300"), Exp: -2004})
+	s.WriteBigDecimal(in.Member("query"), &smithy.BigDecimal{Mantissa: bigInt("12300"), Exp: -2004})
 	s.WriteBigInt(in.Member("body"), bigInt("42"))
-	s.WriteBigDecimal(in.Member("bodyDecimal"), smithy.BigDecimal{Mantissa: bigInt("150"), Exp: -2})
+	s.WriteBigDecimal(in.Member("bodyDecimal"), &smithy.BigDecimal{Mantissa: bigInt("150"), Exp: -2})
 	s.CloseStruct()
 	if err := s.Build(nil, "application/json"); err != nil {
 		t.Fatal(err)

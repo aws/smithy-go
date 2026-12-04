@@ -814,15 +814,11 @@ public abstract class HttpBindingProtocolGenerator implements ProtocolGenerator 
         Model model = context.getModel();
         Shape targetShape = model.expectShape(memberShape.getTarget());
 
-        // BigInt serde methods take a pointer because big.Int is mutable.
-        if (targetShape.getType() == ShapeType.BIG_INTEGER) {
-            if (!GoPointableIndex.of(context.getModel()).isPointable(memberShape)) {
-                operand = "&" + operand;
-            }
-        } else {
-            operand = CodegenUtils.getAsValueIfDereferencable(GoPointableIndex.of(context.getModel()), memberShape,
-                    operand);
-        }
+        // We only need to dereference if we pass the shape around as reference in Go.
+        // Note we make two exceptions here: big.Int and big.Float should still be passed as reference to the helper
+        // method as they can be arbitrarily large.
+        operand = CodegenUtils.getAsValueIfDereferencable(GoPointableIndex.of(context.getModel()), memberShape,
+                operand);
 
         switch (targetShape.getType()) {
             case BOOLEAN:
@@ -1338,7 +1334,7 @@ public abstract class HttpBindingProtocolGenerator implements ProtocolGenerator 
                             "Incorrect conversion from string to BigInteger type"
                     );
                 });
-                return GoPointableIndex.of(context.getModel()).isPointable(memberShape) ? "bi" : "*bi";
+                return "*bi";
             case BIG_DECIMAL:
                 writer.addUseImports(SmithyGoDependency.BIG);
                 writer.write("f := big.NewFloat(0)");

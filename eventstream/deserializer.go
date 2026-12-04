@@ -297,6 +297,6 @@ func (d *ShapeDeserializer) ReadBigInt(s *smithy.Schema, v **big.Int) error {
 // The event stream header type set has no arbitrary-precision numeric type, so
 // a bigDecimal can only appear in the message body and is read by the inner
 // codec. This mirrors [ShapeSerializer.WriteBigDecimal].
-func (d *ShapeDeserializer) ReadBigDecimal(s *smithy.Schema, v *smithy.BigDecimal) error {
+func (d *ShapeDeserializer) ReadBigDecimal(s *smithy.Schema, v **smithy.BigDecimal) error {
 	return d.inner.ReadBigDecimal(s, v)
 }

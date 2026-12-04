@@ -19,13 +19,13 @@ func mustInt(t *testing.T, s string) *big.Int {
 	return n
 }
 
-func mustDecimal(t *testing.T, s string) smithy.BigDecimal {
+func mustDecimal(t *testing.T, s string) *smithy.BigDecimal {
 	t.Helper()
 	d, err := bignum.ParseDecimal([]byte(s))
 	if err != nil {
 		t.Fatalf("ParseDecimal(%q): %v", s, err)
 	}
-	return d
+	return &d
 }
 
 // rpcv2Cbor specifies bigInteger as an RFC 8949 bignum: tag 2 for non-negative
@@ -165,7 +165,7 @@ func TestBigDecimalRoundTrip(t *testing.T) {
 			s.WriteBigDecimal(prelude.BigDecimal, want)
 
 			d := NewShapeDeserializer(s.Bytes())
-			var got smithy.BigDecimal
+			var got *smithy.BigDecimal
 			if err := d.ReadBigDecimal(prelude.BigDecimal, &got); err != nil {
 				t.Fatalf("ReadBigDecimal: %v", err)
 			}
@@ -193,7 +193,7 @@ func TestReadBignum_AcceptsPlainIntegers(t *testing.T) {
 	}
 
 	d = NewShapeDeserializer(payload)
-	var gotDec smithy.BigDecimal
+	var gotDec *smithy.BigDecimal
 	if err := d.ReadBigDecimal(prelude.BigDecimal, &gotDec); err != nil {
 		t.Fatalf("ReadBigDecimal: %v", err)
 	}
@@ -278,7 +278,7 @@ func TestReadBignum_IndefiniteLength(t *testing.T) {
 
 	t.Run("indefinite decimal fraction", func(t *testing.T) {
 		d := NewShapeDeserializer([]byte{0xc4, 0x9f, 0x21, 0x0c, 0xff})
-		var got smithy.BigDecimal
+		var got *smithy.BigDecimal
 		if err := d.ReadBigDecimal(prelude.BigDecimal, &got); err != nil {
 			t.Fatalf("ReadBigDecimal: %v", err)
 		}
@@ -293,7 +293,7 @@ func TestReadBignum_IndefiniteLength(t *testing.T) {
 		"decimal fraction without break":   {0xc4, 0x9f, 0x21, 0x0c},
 	} {
 		t.Run(name, func(t *testing.T) {
-			var got smithy.BigDecimal
+			var got *smithy.BigDecimal
 			if err := NewShapeDeserializer(payload).ReadBigDecimal(prelude.BigDecimal, &got); err == nil {
 				t.Error("expected an error")
 			}
@@ -332,7 +332,7 @@ func TestBignumInStruct(t *testing.T) {
 	}
 
 	var gotInt *big.Int
-	var gotDec smithy.BigDecimal
+	var gotDec *smithy.BigDecimal
 	for {
 		m, err := d.ReadStructMember()
 		if err != nil {

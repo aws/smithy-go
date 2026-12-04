@@ -291,9 +291,6 @@ public final class CodegenUtils {
                 prefix = "ptr.Time(";
                 break;
 
-            case BIG_INTEGER:
-                return operand;
-
             default:
                 return '&' + operand;
         }
