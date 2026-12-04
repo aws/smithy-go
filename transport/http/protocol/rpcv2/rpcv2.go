@@ -11,6 +11,7 @@ import (
 	"github.com/aws/smithy-go"
 	internalerrors "github.com/aws/smithy-go/internal/errors"
 	internales "github.com/aws/smithy-go/internal/eventstream"
+	"github.com/aws/smithy-go/internal/serde"
 	internalsync "github.com/aws/smithy-go/internal/sync"
 	smithyio "github.com/aws/smithy-go/io"
 	"github.com/aws/smithy-go/middleware"
@@ -123,15 +124,18 @@ func NewJSON(service *smithy.ServiceSchema, opts ...func(*ProtocolOptions)) *Pro
 
 // rpcv2Json encodes bigInteger and bigDecimal as JSON strings so that a peer
 // which coerces JSON numbers to a double cannot silently drop precision, and it
-// always encodes timestamps as epoch-seconds regardless of @timestampFormat.
+// requires those strings to match its numeric grammars. It always encodes
+// timestamps as epoch-seconds regardless of @timestampFormat.
 func rpcv2JsonOptions(o *internaljson.Options) {
 	o.UseStringForArbitraryPrecision = true
+	o.StrictArbitraryPrecision = true
 	o.IgnoreTimestampFormat = true
 }
 
-// rpcv2Json reports the error shape in the body's __type field, the same as the
-// awsJson protocols.
-func jsonErrorInfo(payload []byte, header http.Header) (string, string, error) {
+// rpcv2Json reports the error shape in the body's __type field. Unlike the
+// awsJson protocols, clients ignore the X-Amzn-ErrorType header and the body's
+// code field.
+func jsonErrorInfo(payload []byte, _ http.Header) (string, string, error) {
 	decoder := json.NewDecoder(bytes.NewReader(payload))
 	decoder.UseNumber()
 
@@ -140,8 +144,7 @@ func jsonErrorInfo(payload []byte, header http.Header) (string, string, error) {
 		return "", "", err
 	}
 
-	typ, _ := internaljson.ResolveProtocolErrorType(header.Get("X-Amzn-ErrorType"), info)
-	return typ, info.Message, nil
+	return info.Type, info.Message, nil
 }
 
 func newProtocol(service *smithy.ServiceSchema, c codec) *Protocol {
@@ -192,6 +195,9 @@ func (p *Protocol) SerializeRequest(
 
 	ss := p.codec.newSerializer()
 	in.Serialize(ss)
+	if err := serde.SerializationError(ss); err != nil {
+		return &smithy.SerializationError{Err: err}
+	}
 
 	payload := ss.Bytes()
 	if len(payload) == 0 {
