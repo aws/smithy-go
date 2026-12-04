@@ -4,7 +4,6 @@ import static software.amazon.smithy.go.codegen.GoWriter.goTemplate;
 
 import java.util.Map;
 import software.amazon.smithy.codegen.core.CodegenException;
-import software.amazon.smithy.codegen.core.Symbol;
 import software.amazon.smithy.go.codegen.GoCodegenContext;
 import software.amazon.smithy.go.codegen.GoUniverseTypes;
 import software.amazon.smithy.go.codegen.GoWriter;
@@ -50,8 +49,7 @@ public class ListDeserializer implements Writable {
                         if isNil, err := d.ReadNil(s.ListMember()); err != nil {
                             return err
                         } else if isNil {
-                            var zero $elemSymbol:P
-                            *v = append(*v, zero)
+                            $nilElement:W
                             return nil
                         }
 
@@ -74,7 +72,7 @@ public class ListDeserializer implements Writable {
                     case DOCUMENT -> SmithyGoDependency.SMITHY_DOCUMENT.valueSymbol("Value");
                     default -> ctx.symbolProvider().toSymbol(member);
                 },
-                "elemSymbol", SymbolUtils.getReference(ctx.symbolProvider().toSymbol(shape)),
+                "nilElement", renderDenseNilElement(),
                 "zeroValue", renderZeroValue(),
                 "deserializeMember", renderDeserializeMember(),
                 "cast", renderDenseCast()
@@ -95,7 +93,7 @@ public class ListDeserializer implements Writable {
 
                         // vv must be declared per-element for sparse since we
                         // are taking its pointer
-                        $memberDeclaration:W
+                        var vv $memberSymbol:T
                         $zeroValue:W
                         if err := $deserializeMember:W; err != nil {
                             return err
@@ -115,25 +113,22 @@ public class ListDeserializer implements Writable {
                     case DOCUMENT -> SmithyGoDependency.SMITHY_DOCUMENT.valueSymbol("Value");
                     default -> ctx.symbolProvider().toSymbol(member);
                 },
-                "memberDeclaration", renderSparseMemberDeclaration(),
                 "zeroValue", renderZeroValue(),
                 "deserializeMember", renderDeserializeMember(),
                 "cast", renderSparseCast()
         ));
     }
 
-    private Writable renderSparseMemberDeclaration() {
-        Symbol symbol = switch (member.getType()) {
-            case STRING, ENUM -> ShapeUtil.isEnum(member)
-                    ? GoUniverseTypes.String : ctx.symbolProvider().toSymbol(member);
-            case INT_ENUM -> GoUniverseTypes.Int32;
-            case DOCUMENT -> SmithyGoDependency.SMITHY_DOCUMENT.valueSymbol("Value");
-            default -> ctx.symbolProvider().toSymbol(member);
+    // a null element of a dense list is its zero value, which for the big number
+    // types is an allocated zero rather than a nil pointer
+    private Writable renderDenseNilElement() {
+        return switch (member.getType()) {
+            case BIG_INTEGER -> goTemplate("*v = append(*v, new($T))", SmithyGoDependency.BIG.valueSymbol("Int"));
+            case BIG_DECIMAL -> goTemplate("*v = append(*v, &$T{Mantissa: new($T)})",
+                    SmithyGoDependency.SMITHY.valueSymbol("BigDecimal"), SmithyGoDependency.BIG.valueSymbol("Int"));
+            default -> goTemplate("var zero $P\n*v = append(*v, zero)",
+                    SymbolUtils.getReference(ctx.symbolProvider().toSymbol(shape)));
         };
-        if (member.getType() == software.amazon.smithy.model.shapes.ShapeType.BIG_INTEGER) {
-            return goTemplate("var vv *$T", symbol);
-        }
-        return goTemplate("var vv $T", symbol);
     }
 
     private Writable renderZeroValue() {
@@ -157,7 +152,7 @@ public class ListDeserializer implements Writable {
                     : goTemplate("&vv");
 
             // don't need the address-of: these are all nil-able value types
-            case BLOB, LIST, SET, MAP, UNION, BIG_INTEGER ->
+            case BLOB, LIST, SET, MAP, UNION, BIG_INTEGER, BIG_DECIMAL ->
                     goTemplate("vv");
 
             case DOCUMENT -> renderDocumentCast();
@@ -220,19 +215,8 @@ public class ListDeserializer implements Writable {
             case DOCUMENT ->
                     goTemplate("d.ReadDocument(s.ListMember(), &vv)");
 
-            // sparse vv is already a *big.Int. dense vv is a big.Int value,
-            // so read through a pointer and copy it out
-            case BIG_INTEGER -> shape.hasTrait(SparseTrait.class)
-                    ? goTemplate("d.ReadBigInt(s.ListMember(), &vv)")
-                    : goTemplate("""
-                    func() error {
-                        var vp *$T
-                        if err := d.ReadBigInt(s.ListMember(), &vp); err != nil {
-                            return err
-                        }
-                        vv = *vp
-                        return nil
-                    }()""", ctx.symbolProvider().toSymbol(member));
+            case BIG_INTEGER ->
+                    goTemplate("d.ReadBigInt(s.ListMember(), &vv)");
             case BIG_DECIMAL ->
                     goTemplate("d.ReadBigDecimal(s.ListMember(), &vv)");
             case MEMBER, OPERATION, RESOURCE, SERVICE ->

@@ -1,0 +1,8 @@
+{
+    "id": "36302c77-7b31-4e68-9933-20d5ebc93103",
+    "type": "feature",
+    "description": "Add support for the smithy.protocols#rpcv2Json protocol.",
+    "modules": [
+        "."
+    ]
+}

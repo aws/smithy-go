@@ -43,7 +43,7 @@ type ShapeSerializer interface {
 	WriteBool(*Schema, bool)
 	WriteString(*Schema, string)
 	WriteBigInt(*Schema, *big.Int)
-	WriteBigDecimal(*Schema, BigDecimal)
+	WriteBigDecimal(*Schema, *BigDecimal)
 	WriteBlob(*Schema, []byte)
 	WriteTime(*Schema, time.Time)
 
@@ -78,7 +78,7 @@ type ShapeDeserializer interface {
 	ReadBlob(*Schema, *[]byte) error
 	ReadTime(*Schema, *time.Time) error
 	ReadBigInt(*Schema, **big.Int) error
-	ReadBigDecimal(*Schema, *BigDecimal) error
+	ReadBigDecimal(*Schema, **BigDecimal) error
 	ReadNil(*Schema) (bool, error)
 
 	ReadStruct(*Schema) error

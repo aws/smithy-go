@@ -515,7 +515,7 @@ func (d *ShapeDeserializer) ReadBigInt(s *smithy.Schema, v **big.Int) error {
 //
 // A header-bound bigDecimal is decimal text; anything else is delegated to the
 // body deserializer.
-func (d *ShapeDeserializer) ReadBigDecimal(s *smithy.Schema, v *smithy.BigDecimal) error {
+func (d *ShapeDeserializer) ReadBigDecimal(s *smithy.Schema, v **smithy.BigDecimal) error {
 	if !d.inHeaderList && !d.isCurrentBinding(s) {
 		return d.body.ReadBigDecimal(s, v)
 	}
@@ -523,7 +523,7 @@ func (d *ShapeDeserializer) ReadBigDecimal(s *smithy.Schema, v *smithy.BigDecima
 	if err != nil {
 		return fmt.Errorf("deserialize bigDecimal: %w", err)
 	}
-	*v = dec
+	*v = &dec
 	return nil
 }
 

@@ -341,23 +341,9 @@ public final class ShapeValueGenerator {
                 break;
 
             case BIG_INTEGER:
-                if (pointableIndex.isPointable(member)) {
-                    writer.writeInline("func() *big.Int { v := ");
-                    writeScalarValueInline(writer, member, params);
-                    writer.writeInline("; return &v }()");
-                } else {
-                    writeScalarValueInline(writer, member, params);
-                }
-                return;
-
             case BIG_DECIMAL:
-                // smithy.BigDecimal is a plain struct, so when the member is
-                // pointable it needs an address-of on the composite literal
-                // rather than a ptr.* helper (which exists for values that
-                // aren't otherwise addressable, e.g. a bare int32 literal).
-                if (pointableIndex.isPointable(member)) {
-                    writer.writeInline("&");
-                }
+                // *big.Int and *smithy.BigDecimal are already nil-able
+                // references like blob, so there is no ptr.* wrapper to apply.
                 writeScalarValueInline(writer, member, params);
                 return;
 
@@ -801,16 +787,16 @@ public final class ShapeValueGenerator {
             return null;
         }
 
-        // A literal parses the decimal text at generated-code runtime through
-        // the standard library. The model guarantees this is well-formed
-        // decimal integer text, so a parse failure here can only mean a
-        // codegen bug.
+        // bigInteger maps directly to *big.Int, so a literal parses the
+        // decimal text at generated-code runtime through the standard
+        // library. The model guarantees this is well-formed decimal integer
+        // text, so a parse failure here can only mean a codegen bug.
         private void writeInlineBigIntegerInit(GoWriter writer, Object value) {
             writer.addUseImports(SmithyGoDependency.BIG);
-            writer.writeInline("func () big.Int {\n"
+            writer.writeInline("func () *big.Int {\n"
                     + "\ti, ok := new(big.Int).SetString($S, 10)\n"
                     + "\tif !ok { panic(\"failed to parse bigInteger literal: \" + $S) }\n"
-                    + "\treturn *i\n"
+                    + "\treturn i\n"
                     + "}()", value.toString(), value.toString());
         }
 
@@ -823,7 +809,7 @@ public final class ShapeValueGenerator {
             writer.addUseImports(SmithyGoDependency.BIG);
 
             DecimalLiteral lit = DecimalLiteral.parse(value.toString());
-            writer.writeInline("$T{Mantissa: func () *big.Int {\n"
+            writer.writeInline("&$T{Mantissa: func () *big.Int {\n"
                     + "\ti, ok := new(big.Int).SetString($S, 10)\n"
                     + "\tif !ok { panic(\"failed to parse bigDecimal literal: \" + $S) }\n"
                     + "\treturn i\n"

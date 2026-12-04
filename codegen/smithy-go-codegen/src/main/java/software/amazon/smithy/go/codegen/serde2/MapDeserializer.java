@@ -4,7 +4,6 @@ import static software.amazon.smithy.go.codegen.GoWriter.goTemplate;
 
 import java.util.Map;
 import software.amazon.smithy.codegen.core.CodegenException;
-import software.amazon.smithy.codegen.core.Symbol;
 import software.amazon.smithy.go.codegen.GoCodegenContext;
 import software.amazon.smithy.go.codegen.GoUniverseTypes;
 import software.amazon.smithy.go.codegen.GoWriter;
@@ -49,8 +48,7 @@ public class MapDeserializer implements Writable {
                         if isNil, err := d.ReadNil(s.MapValue()); err != nil {
                             return err
                         } else if isNil {
-                            var zero $elemSymbol:P
-                            (*v)[k] = zero
+                            $nilElement:W
                             return nil
                         }
 
@@ -73,8 +71,7 @@ public class MapDeserializer implements Writable {
                     case DOCUMENT -> SmithyGoDependency.SMITHY_DOCUMENT.valueSymbol("Value");
                     default -> ctx.symbolProvider().toSymbol(value);
                 },
-                "elemSymbol", SymbolUtils.getReference(ctx.symbolProvider().toSymbol(shape)),
-                "valueDeclaration", renderSparseValueDeclaration(),
+                "nilElement", renderDenseNilElement(),
                 "zeroValue", renderZeroValue(),
                 "deserializeValue", renderDeserializeValue(),
                 "cast", renderDenseCast()
@@ -95,7 +92,7 @@ public class MapDeserializer implements Writable {
 
                         // vv must be declared per-element for sparse since we
                         // are taking its pointer
-                        $valueDeclaration:W
+                        var vv $valueSymbol:T
                         $zeroValue:W
                         if err := $deserializeValue:W; err != nil {
                             return err
@@ -115,25 +112,22 @@ public class MapDeserializer implements Writable {
                     case DOCUMENT -> SmithyGoDependency.SMITHY_DOCUMENT.valueSymbol("Value");
                     default -> ctx.symbolProvider().toSymbol(value);
                 },
-                "valueDeclaration", renderSparseValueDeclaration(),
                 "zeroValue", renderZeroValue(),
                 "deserializeValue", renderDeserializeValue(),
                 "cast", renderSparseCast()
         ));
     }
 
-    private Writable renderSparseValueDeclaration() {
-        Symbol symbol = switch (value.getType()) {
-            case STRING, ENUM -> ShapeUtil.isEnum(value)
-                    ? GoUniverseTypes.String : ctx.symbolProvider().toSymbol(value);
-            case INT_ENUM -> GoUniverseTypes.Int32;
-            case DOCUMENT -> SmithyGoDependency.SMITHY_DOCUMENT.valueSymbol("Value");
-            default -> ctx.symbolProvider().toSymbol(value);
+    // a null value in a dense map is its zero value, which for the big number
+    // types is an allocated zero rather than a nil pointer
+    private Writable renderDenseNilElement() {
+        return switch (value.getType()) {
+            case BIG_INTEGER -> goTemplate("(*v)[k] = new($T)", SmithyGoDependency.BIG.valueSymbol("Int"));
+            case BIG_DECIMAL -> goTemplate("(*v)[k] = &$T{Mantissa: new($T)}",
+                    SmithyGoDependency.SMITHY.valueSymbol("BigDecimal"), SmithyGoDependency.BIG.valueSymbol("Int"));
+            default -> goTemplate("var zero $P\n(*v)[k] = zero",
+                    SymbolUtils.getReference(ctx.symbolProvider().toSymbol(shape)));
         };
-        if (value.getType() == software.amazon.smithy.model.shapes.ShapeType.BIG_INTEGER) {
-            return goTemplate("var vv *$T", symbol);
-        }
-        return goTemplate("var vv $T", symbol);
     }
 
     private Writable renderZeroValue() {
@@ -157,12 +151,12 @@ public class MapDeserializer implements Writable {
                     : goTemplate("&vv");
 
             // don't need the address-of: these are all nil-able value types
-            case BLOB, LIST, SET, MAP, UNION, BIG_INTEGER ->
+            case BLOB, LIST, SET, MAP, UNION, BIG_INTEGER, BIG_DECIMAL ->
                     goTemplate("vv");
 
             case DOCUMENT -> renderDocumentCast();
 
-            case STRUCTURE, BIG_DECIMAL -> goTemplate("func() *$T { cp := vv; return &cp }()",
+            case STRUCTURE -> goTemplate("func() *$T { cp := vv; return &cp }()",
                     ctx.symbolProvider().toSymbol(value));
 
             default -> goTemplate("&vv");
@@ -223,19 +217,8 @@ public class MapDeserializer implements Writable {
             case DOCUMENT ->
                     goTemplate("d.ReadDocument(s.MapValue(), &vv)");
 
-            // sparse vv is already a *big.Int. dense vv is a big.Int value,
-            // so read through a pointer and copy it out
-            case BIG_INTEGER -> shape.hasTrait(SparseTrait.class)
-                    ? goTemplate("d.ReadBigInt(s.MapValue(), &vv)")
-                    : goTemplate("""
-                    func() error {
-                        var vp *$T
-                        if err := d.ReadBigInt(s.MapValue(), &vp); err != nil {
-                            return err
-                        }
-                        vv = *vp
-                        return nil
-                    }()""", ctx.symbolProvider().toSymbol(value));
+            case BIG_INTEGER ->
+                    goTemplate("d.ReadBigInt(s.MapValue(), &vv)");
             case BIG_DECIMAL ->
                     goTemplate("d.ReadBigDecimal(s.MapValue(), &vv)");
             case MEMBER, OPERATION, RESOURCE, SERVICE ->

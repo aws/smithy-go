@@ -58,7 +58,11 @@ public class GoPointableIndex implements KnowledgeIndex {
             ShapeType.SET,
             ShapeType.MAP,
             ShapeType.UNION,
-            ShapeType.DOCUMENT
+            ShapeType.DOCUMENT,
+
+            // their symbols are already pointers (*big.Int, *smithy.BigDecimal)
+            ShapeType.BIG_INTEGER,
+            ShapeType.BIG_DECIMAL
     );
 
     // All types that cannot be dereferenced
@@ -71,7 +75,11 @@ public class GoPointableIndex implements KnowledgeIndex {
 
             // Interfaces
             ShapeType.UNION,
-            ShapeType.DOCUMENT
+            ShapeType.DOCUMENT,
+
+            // known pointer types; see INHERENTLY_VALUE above
+            ShapeType.BIG_INTEGER,
+            ShapeType.BIG_DECIMAL
     );
 
     // All types types that are comparable to nil
@@ -84,7 +92,11 @@ public class GoPointableIndex implements KnowledgeIndex {
 
             // Interfaces
             ShapeType.UNION,
-            ShapeType.DOCUMENT
+            ShapeType.DOCUMENT,
+
+            // known pointer types; see INHERENTLY_VALUE above
+            ShapeType.BIG_INTEGER,
+            ShapeType.BIG_DECIMAL
     );
 
 

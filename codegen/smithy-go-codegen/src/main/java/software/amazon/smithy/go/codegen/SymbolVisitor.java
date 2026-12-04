@@ -401,13 +401,23 @@ public final class SymbolVisitor implements SymbolProvider, ShapeVisitor<Symbol>
 
     @Override
     public Symbol bigIntegerShape(BigIntegerShape shape) {
-        return symbolBuilderFor(shape, "Int", SmithyGoDependency.BIG)
-                .build();
+        return bigSymbol(shape, "*big.Int", SmithyGoDependency.BIG);
     }
 
     @Override
     public Symbol bigDecimalShape(BigDecimalShape shape) {
-        return symbolBuilderFor(shape, "BigDecimal", SmithyGoDependency.SMITHY)
+        return bigSymbol(shape, "*smithy.BigDecimal", SmithyGoDependency.SMITHY);
+    }
+
+    // bigInteger and bigDecimal are always used through a pointer, where nil
+    // means unset. Codegen's $T/$P split assumes a value-typed base symbol
+    // that the pointable index decorates, so the pointer is part of the
+    // symbol's name instead and the pointable index treats these shapes as
+    // inherently nil-able, like blob. GO_UNIVERSE_TYPE keeps the name from
+    // being namespace-qualified, so the type name carries its package alias.
+    private Symbol bigSymbol(Shape shape, String name, GoDependency dependency) {
+        return SymbolUtils.createValueSymbolBuilder(shape, name, dependency)
+                .putProperty(SymbolUtils.GO_UNIVERSE_TYPE, true)
                 .build();
     }
 
