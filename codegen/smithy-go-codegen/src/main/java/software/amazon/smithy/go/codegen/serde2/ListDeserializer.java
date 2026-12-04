@@ -49,8 +49,7 @@ public class ListDeserializer implements Writable {
                         if isNil, err := d.ReadNil(s.ListMember()); err != nil {
                             return err
                         } else if isNil {
-                            var zero $elemSymbol:P
-                            *v = append(*v, zero)
+                            $nilElement:W
                             return nil
                         }
 
@@ -73,7 +72,7 @@ public class ListDeserializer implements Writable {
                     case DOCUMENT -> SmithyGoDependency.SMITHY_DOCUMENT.valueSymbol("Value");
                     default -> ctx.symbolProvider().toSymbol(member);
                 },
-                "elemSymbol", SymbolUtils.getReference(ctx.symbolProvider().toSymbol(shape)),
+                "nilElement", renderDenseNilElement(),
                 "zeroValue", renderZeroValue(),
                 "deserializeMember", renderDeserializeMember(),
                 "cast", renderDenseCast()
@@ -120,6 +119,18 @@ public class ListDeserializer implements Writable {
         ));
     }
 
+    // a null element of a dense list is its zero value, which for the big number
+    // types is an allocated zero rather than a nil pointer
+    private Writable renderDenseNilElement() {
+        return switch (member.getType()) {
+            case BIG_INTEGER -> goTemplate("*v = append(*v, new($T))", SmithyGoDependency.BIG.valueSymbol("Int"));
+            case BIG_DECIMAL -> goTemplate("*v = append(*v, &$T{Mantissa: new($T)})",
+                    SmithyGoDependency.SMITHY.valueSymbol("BigDecimal"), SmithyGoDependency.BIG.valueSymbol("Int"));
+            default -> goTemplate("var zero $P\n*v = append(*v, zero)",
+                    SymbolUtils.getReference(ctx.symbolProvider().toSymbol(shape)));
+        };
+    }
+
     private Writable renderZeroValue() {
         return switch (member.getType()) {
             case STRUCTURE ->
@@ -140,8 +151,8 @@ public class ListDeserializer implements Writable {
                     }()""", ctx.symbolProvider().toSymbol(member))
                     : goTemplate("&vv");
 
-            // don't need the address-of
-            case BLOB, LIST, SET, MAP, UNION ->
+            // don't need the address-of: these are all nil-able value types
+            case BLOB, LIST, SET, MAP, UNION, BIG_INTEGER, BIG_DECIMAL ->
                     goTemplate("vv");
 
             case DOCUMENT -> renderDocumentCast();
@@ -204,8 +215,10 @@ public class ListDeserializer implements Writable {
             case DOCUMENT ->
                     goTemplate("d.ReadDocument(s.ListMember(), &vv)");
 
-            case BIG_INTEGER, BIG_DECIMAL ->
-                    throw new CodegenException("big integer / big decimal unsupported");
+            case BIG_INTEGER ->
+                    goTemplate("d.ReadBigInt(s.ListMember(), &vv)");
+            case BIG_DECIMAL ->
+                    goTemplate("d.ReadBigDecimal(s.ListMember(), &vv)");
             case MEMBER, OPERATION, RESOURCE, SERVICE ->
                     throw new CodegenException("invalid shape type " + shape.getType());
         };

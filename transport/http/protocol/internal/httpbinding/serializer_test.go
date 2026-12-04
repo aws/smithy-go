@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"math/big"
 	"testing"
 
 	"github.com/aws/smithy-go"
@@ -110,4 +111,87 @@ func jsonEqual(a, b any) bool {
 		return false
 	}
 	return string(ab) == string(bb)
+}
+
+// bigInteger and bigDecimal members honor their HTTP bindings the same way
+// the other numeric types do, rather than always going to the body.
+func TestSerializeBignumBindings(t *testing.T) {
+	in := smithy.NewSchema(smithy.ShapeID{Namespace: "test", Name: "BigInput"}, smithy.ShapeTypeStructure, 5,
+		&traits.HTTP{Method: "POST", URI: "/items/{label}"})
+	in.AddMember("label", prelude.BigDecimal, &traits.HTTPLabel{})
+	in.AddMember("header", prelude.BigInteger, &traits.HTTPHeader{Name: "X-Big"})
+	in.AddMember("query", prelude.BigDecimal, &traits.HTTPQuery{Name: "big"})
+	in.AddMember("body", prelude.BigInteger)
+	in.AddMember("bodyDecimal", prelude.BigDecimal)
+
+	req := smithyhttp.NewStackRequest().(*smithyhttp.Request)
+	s, err := NewShapeSerializer(in, req, internaljson.NewShapeSerializer())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	bigInt := func(v string) *big.Int {
+		n, _ := new(big.Int).SetString(v, 10)
+		return n
+	}
+	s.WriteStruct(in)
+	s.WriteBigDecimal(in.Member("label"), &smithy.BigDecimal{Mantissa: bigInt("15"), Exp: 3})
+	s.WriteBigInt(in.Member("header"), bigInt("-123456789012345678901234567890"))
+	s.WriteBigDecimal(in.Member("query"), &smithy.BigDecimal{Mantissa: bigInt("12300"), Exp: -2004})
+	s.WriteBigInt(in.Member("body"), bigInt("42"))
+	s.WriteBigDecimal(in.Member("bodyDecimal"), &smithy.BigDecimal{Mantissa: bigInt("150"), Exp: -2})
+	s.CloseStruct()
+	if err := s.Build(nil, "application/json"); err != nil {
+		t.Fatal(err)
+	}
+
+	built := req.Build(context.Background())
+	if got, want := built.URL.EscapedPath(), "/items/1.5E%2B4"; got != want {
+		t.Errorf("path: got %q, want %q", got, want)
+	}
+	if got, want := built.Header.Get("X-Big"), "-123456789012345678901234567890"; got != want {
+		t.Errorf("header: got %q, want %q", got, want)
+	}
+	if got, want := built.URL.Query().Get("big"), "1.2300E-2000"; got != want {
+		t.Errorf("query: got %q, want %q", got, want)
+	}
+
+	body, err := io.ReadAll(built.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := string(body), `{"body":42,"bodyDecimal":1.50}`; got != want {
+		t.Errorf("body: got %s, want %s", got, want)
+	}
+}
+
+// A bound value with too many digits is not written and is reported through
+// SerializationError.
+func TestSerializeBignumBindings_DigitLimit(t *testing.T) {
+	in := smithy.NewSchema(smithy.ShapeID{Namespace: "test", Name: "BigInput"}, smithy.ShapeTypeStructure, 2,
+		&traits.HTTP{Method: "POST", URI: "/"})
+	in.AddMember("header", prelude.BigInteger, &traits.HTTPHeader{Name: "X-Big"})
+	in.AddMember("body", prelude.BigInteger)
+
+	req := smithyhttp.NewStackRequest().(*smithyhttp.Request)
+	s, err := NewShapeSerializer(in, req, internaljson.NewShapeSerializer())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	tooBig := new(big.Int).Exp(big.NewInt(10), big.NewInt(4300), nil)
+	s.WriteStruct(in)
+	s.WriteBigInt(in.Member("header"), tooBig)
+	s.WriteBigInt(in.Member("body"), tooBig)
+	s.CloseStruct()
+
+	if err := s.SerializationError(); err == nil {
+		t.Error("SerializationError() = nil, want digit limit error")
+	}
+	if err := s.Build(nil, "application/json"); err != nil {
+		t.Fatal(err)
+	}
+	if v := req.Build(context.Background()).Header.Get("X-Big"); v != "" {
+		t.Errorf("header was written: %.20q", v)
+	}
 }
