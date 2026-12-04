@@ -2,6 +2,7 @@ package json
 
 import (
 	"encoding/base64"
+	"fmt"
 	"math"
 	"math/big"
 	"strconv"
@@ -36,6 +37,15 @@ type Options struct {
 	// Deserialization accepts both forms regardless of this setting.
 	UseStringForArbitraryPrecision bool
 
+	// Controls how strictly arbitrary-precision numbers sent as JSON strings
+	// are parsed.
+	//
+	// When false (the default) text that denotes a whole number is accepted
+	// for a bigInteger, such as "12E2", and bigDecimal text is parsed
+	// leniently. When true, strings must match the bigInteger and bigDecimal
+	// grammars rpcv2Json defines. JSON numbers are parsed leniently either way.
+	StrictArbitraryPrecision bool
+
 	// Controls whether the @timestampFormat trait is honored.
 	//
 	// When false (the default) the trait selects the timestamp encoding. When
@@ -62,6 +72,10 @@ type ShapeSerializer struct {
 	// rootSchema is the schema passed to the first WriteStruct call, used by
 	// protocols that must distinguish "no input" from "empty input".
 	rootSchema *smithy.Schema
+
+	// err is the first error hit while writing a value. It does not stop
+	// further writes.
+	err error
 }
 
 const (
@@ -93,6 +107,7 @@ func NewShapeSerializer(opts ...func(*Options)) *ShapeSerializer {
 	s.depth = 0
 	s.noKey = false
 	s.rootSchema = nil
+	s.err = nil
 	s.stack = s.initStack[:1]
 	s.stack[0] = serCtx{}
 	return s
@@ -114,6 +129,18 @@ func (s *ShapeSerializer) Close() {
 		s.buf = make([]byte, 0, defaultBufSize)
 	}
 	serPool.Put(s)
+}
+
+// SerializationError returns the first error hit while writing a value, such
+// as a number with too many digits. The value that failed is not written.
+func (s *ShapeSerializer) SerializationError() error {
+	return s.err
+}
+
+func (s *ShapeSerializer) setErr(err error) {
+	if s.err == nil {
+		s.err = err
+	}
 }
 
 // Bytes returns a copy of the serialized JSON bytes, safe to retain after Close().
@@ -355,7 +382,12 @@ func (s *ShapeSerializer) WriteBigInt(schema *smithy.Schema, v *big.Int) {
 		s.WriteNil(schema)
 		return
 	}
-	s.writeBignumText(schema, v.Append(nil, 10))
+	text, err := bignum.FormatInteger(v)
+	if err != nil {
+		s.setErr(fmt.Errorf("serialize bigInteger: %w", err))
+		return
+	}
+	s.writeBignumText(schema, text)
 }
 
 // WriteBigDecimal implements [smithy.ShapeSerializer].
@@ -371,9 +403,7 @@ func (s *ShapeSerializer) WriteBigDecimal(schema *smithy.Schema, v smithy.BigDec
 	}
 	text, err := bignum.FormatDecimal(v)
 	if err != nil {
-		// Exp is out of the range FormatDecimal will shift; there is no
-		// sensible text to emit.
-		s.WriteNil(schema)
+		s.setErr(fmt.Errorf("serialize bigDecimal: %w", err))
 		return
 	}
 	s.writeBignumText(schema, text)

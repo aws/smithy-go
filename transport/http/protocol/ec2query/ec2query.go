@@ -9,6 +9,7 @@ import (
 
 	"github.com/aws/smithy-go"
 	internales "github.com/aws/smithy-go/internal/eventstream"
+	"github.com/aws/smithy-go/internal/serde"
 	internalsync "github.com/aws/smithy-go/internal/sync"
 	smithyhttp "github.com/aws/smithy-go/transport/http"
 	internalquery "github.com/aws/smithy-go/transport/http/protocol/internal/query"
@@ -87,6 +88,9 @@ func (p *Protocol) SerializeRequest(
 	)
 	if schema.Input != nil {
 		in.Serialize(ss)
+	}
+	if err := serde.SerializationError(ss); err != nil {
+		return &smithy.SerializationError{Err: err}
 	}
 
 	sreq, err := req.SetStream(bytes.NewReader(ss.Bytes()))

@@ -1,0 +1,8 @@
+{
+    "id": "37898938-7886-4385-98ad-c69572cf4243",
+    "type": "feature",
+    "description": "Add support for the bigInteger and bigDecimal types, and for the smithy.protocols#rpcv2Json protocol, under schema serde.",
+    "modules": [
+        "."
+    ]
+}

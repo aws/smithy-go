@@ -220,9 +220,19 @@ public class ListDeserializer implements Writable {
             case DOCUMENT ->
                     goTemplate("d.ReadDocument(s.ListMember(), &vv)");
 
-            case BIG_INTEGER ->
-                    goTemplate("var vp *$T\nif err := d.ReadBigInt(s.ListMember(), &vp); err != nil { return err }\nvv = *vp",
-                            ctx.symbolProvider().toSymbol(member));
+            // sparse vv is already a *big.Int. dense vv is a big.Int value,
+            // so read through a pointer and copy it out
+            case BIG_INTEGER -> shape.hasTrait(SparseTrait.class)
+                    ? goTemplate("d.ReadBigInt(s.ListMember(), &vv)")
+                    : goTemplate("""
+                    func() error {
+                        var vp *$T
+                        if err := d.ReadBigInt(s.ListMember(), &vp); err != nil {
+                            return err
+                        }
+                        vv = *vp
+                        return nil
+                    }()""", ctx.symbolProvider().toSymbol(member));
             case BIG_DECIMAL ->
                     goTemplate("d.ReadBigDecimal(s.ListMember(), &vv)");
             case MEMBER, OPERATION, RESOURCE, SERVICE ->

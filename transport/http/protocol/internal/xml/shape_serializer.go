@@ -2,6 +2,7 @@ package xml
 
 import (
 	"encoding/base64"
+	"fmt"
 	"math"
 	"math/big"
 	"strconv"
@@ -39,6 +40,10 @@ type ShapeSerializer struct {
 	stack serde.Stack[serCtx]
 
 	opts ShapeSerializerOptions
+
+	// err is the first error hit while writing a value. It does not stop
+	// further writes.
+	err error
 }
 
 // ShapeSerializerOptions configures ShapeSerializer.
@@ -107,6 +112,18 @@ func (s *ShapeSerializer) WriteString(schema *smithy.Schema, v string) {
 	s.writeScalar(schema, v)
 }
 
+// SerializationError returns the first error hit while writing a value, such
+// as a number with too many digits. The value that failed is not written.
+func (s *ShapeSerializer) SerializationError() error {
+	return s.err
+}
+
+func (s *ShapeSerializer) setErr(err error) {
+	if s.err == nil {
+		s.err = err
+	}
+}
+
 // WriteBigInt implements [smithy.ShapeSerializer].
 //
 // XML-based protocols carry a bigInteger as its decimal text representation
@@ -115,20 +132,26 @@ func (s *ShapeSerializer) WriteBigInt(schema *smithy.Schema, v *big.Int) {
 	if v == nil {
 		return
 	}
-	s.writeScalar(schema, v.Text(10))
+	text, err := bignum.FormatInteger(v)
+	if err != nil {
+		s.setErr(fmt.Errorf("serialize bigInteger: %w", err))
+		return
+	}
+	s.writeScalar(schema, string(text))
 }
 
 // WriteBigDecimal implements [smithy.ShapeSerializer].
 //
 // XML-based protocols carry a bigDecimal as its decimal text representation
-// inside the element, the same as float and double. Plain decimal notation is
-// used rather than exponent notation.
+// inside the element, the same as float and double. The text keeps the scale of the value and uses
+// exponent notation where plain notation could not.
 func (s *ShapeSerializer) WriteBigDecimal(schema *smithy.Schema, v smithy.BigDecimal) {
 	if v.Mantissa == nil {
 		return
 	}
 	text, err := bignum.FormatDecimal(v)
 	if err != nil {
+		s.setErr(fmt.Errorf("serialize bigDecimal: %w", err))
 		return
 	}
 	s.writeScalar(schema, string(text))

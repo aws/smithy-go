@@ -202,6 +202,118 @@ func TestReadBignum_AcceptsPlainIntegers(t *testing.T) {
 	}
 }
 
+// Coral and the CRT encode a bigInteger as a plain CBOR integer whenever it
+// fits in 64 bits, which covers [-2^64, 2^64-1] and so exceeds int64.
+func TestReadBigInt_PlainIntegersBeyondInt64(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		payload []byte
+		want    string
+	}{
+		{"max uint64", []byte{0x1b, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff}, "18446744073709551615"},
+		{"2^63", []byte{0x1b, 0x80, 0, 0, 0, 0, 0, 0, 0}, "9223372036854775808"},
+		{"min negint", []byte{0x3b, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff}, "-18446744073709551616"},
+		{"-2^63-1", []byte{0x3b, 0x80, 0, 0, 0, 0, 0, 0, 0}, "-9223372036854775809"},
+		{"-2^63", []byte{0x3b, 0x7f, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff}, "-9223372036854775808"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			d := NewShapeDeserializer(tt.payload)
+			var got *big.Int
+			if err := d.ReadBigInt(prelude.BigInteger, &got); err != nil {
+				t.Fatalf("ReadBigInt: %v", err)
+			}
+			if got.String() != tt.want {
+				t.Errorf("got %s, want %s", got, tt.want)
+			}
+		})
+	}
+}
+
+// A declared bignum length that exceeds the payload is a deserialization error,
+// including lengths that overflow a signed int.
+func TestReadBigInt_BignumLengthExceedsPayload(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		payload []byte
+	}{
+		{"length past end", []byte{0xc2, 0x42, 0x01}},
+		{"length 2^63", []byte{0xc2, 0x5b, 0x80, 0, 0, 0, 0, 0, 0, 0}},
+		{"length max uint64", []byte{0xc2, 0x5b, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff}},
+		{"negative bignum length max uint64", []byte{0xc3, 0x5b, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			d := NewShapeDeserializer(tt.payload)
+			var got *big.Int
+			if err := d.ReadBigInt(prelude.BigInteger, &got); err == nil {
+				t.Errorf("got %s, want error", got)
+			}
+		})
+	}
+}
+
+// Indefinite length arrays and byte strings are valid CBOR, and Coral and the
+// CRT both read them.
+func TestReadBignum_IndefiniteLength(t *testing.T) {
+	t.Run("chunked bignum", func(t *testing.T) {
+		d := NewShapeDeserializer([]byte{0xc2, 0x5f, 0x41, 0x01, 0x41, 0x02, 0xff})
+		var got *big.Int
+		if err := d.ReadBigInt(prelude.BigInteger, &got); err != nil {
+			t.Fatalf("ReadBigInt: %v", err)
+		}
+		if got.String() != "258" {
+			t.Errorf("got %s, want 258", got)
+		}
+	})
+
+	t.Run("chunked negative bignum", func(t *testing.T) {
+		d := NewShapeDeserializer([]byte{0xc3, 0x5f, 0x41, 0x01, 0x40, 0x41, 0x02, 0xff})
+		var got *big.Int
+		if err := d.ReadBigInt(prelude.BigInteger, &got); err != nil {
+			t.Fatalf("ReadBigInt: %v", err)
+		}
+		if got.String() != "-259" {
+			t.Errorf("got %s, want -259", got)
+		}
+	})
+
+	t.Run("indefinite decimal fraction", func(t *testing.T) {
+		d := NewShapeDeserializer([]byte{0xc4, 0x9f, 0x21, 0x0c, 0xff})
+		var got smithy.BigDecimal
+		if err := d.ReadBigDecimal(prelude.BigDecimal, &got); err != nil {
+			t.Fatalf("ReadBigDecimal: %v", err)
+		}
+		if got.Mantissa.String() != "12" || got.Exp != -2 {
+			t.Errorf("got {%s,%d}, want {12,-2}", got.Mantissa, got.Exp)
+		}
+	})
+
+	for name, payload := range map[string][]byte{
+		"decimal fraction with 3 elements": {0xc4, 0x9f, 0x21, 0x0c, 0x01, 0xff},
+		"decimal fraction with 1 element":  {0xc4, 0x9f, 0x21, 0xff},
+		"decimal fraction without break":   {0xc4, 0x9f, 0x21, 0x0c},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var got smithy.BigDecimal
+			if err := NewShapeDeserializer(payload).ReadBigDecimal(prelude.BigDecimal, &got); err == nil {
+				t.Error("expected an error")
+			}
+		})
+	}
+
+	for name, payload := range map[string][]byte{
+		"bignum chunk is not a byte string": {0xc2, 0x5f, 0x01, 0xff},
+		"bignum chunk is indefinite":        {0xc2, 0x5f, 0x5f, 0xff, 0xff},
+		"bignum without break":              {0xc2, 0x5f, 0x41, 0x01},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var got *big.Int
+			if err := NewShapeDeserializer(payload).ReadBigInt(prelude.BigInteger, &got); err == nil {
+				t.Error("expected an error")
+			}
+		})
+	}
+}
+
 func TestBignumInStruct(t *testing.T) {
 	root := smithy.NewSchema(smithy.ShapeID{Namespace: "com.test", Name: "Nums"},
 		smithy.ShapeTypeStructure, 2)

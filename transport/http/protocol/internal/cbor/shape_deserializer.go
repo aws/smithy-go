@@ -795,11 +795,17 @@ func (d *ShapeDeserializer) readBigInt() (*big.Int, error) {
 
 	major := d.peekMajor()
 	if major == majorTypeUint || major == majorTypeNegInt {
-		n, err := d.readInt64()
+		arg, err := d.readArg()
 		if err != nil {
 			return nil, err
 		}
-		return big.NewInt(n), nil
+
+		n := new(big.Int).SetUint64(arg)
+		if major == majorTypeNegInt {
+			n.Neg(n)
+			n.Sub(n, bigOne)
+		}
+		return n, nil
 	}
 
 	if major != majorTypeTag {
@@ -814,21 +820,11 @@ func (d *ShapeDeserializer) readBigInt() (*big.Int, error) {
 		return nil, fmt.Errorf("expected bignum tag 2 or 3, got tag %d", tag)
 	}
 
-	if d.eof() {
-		return nil, errUnexpectedEOF
-	}
-	if d.peekMajor() != majorTypeSlice {
-		return nil, fmt.Errorf("expected byte string in bignum, got major type %d", d.peekMajor())
-	}
-	slen, err := d.readArg()
+	b, err := d.readByteString()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("bignum magnitude: %w", err)
 	}
-	if d.off+int(slen) > len(d.p) {
-		return nil, fmt.Errorf("bignum length %d exceeds remaining data", slen)
-	}
-	n := new(big.Int).SetBytes(d.p[d.off : d.off+int(slen)])
-	d.off += int(slen)
+	n := new(big.Int).SetBytes(b)
 
 	if tag == tagNegBignum {
 		// tag 3 encodes -1 - n
@@ -836,6 +832,46 @@ func (d *ShapeDeserializer) readBigInt() (*big.Int, error) {
 		n.Sub(n, bigOne)
 	}
 	return n, nil
+}
+
+// readByteString reads a byte string of definite or indefinite length. For a
+// definite length the result aliases the payload.
+func (d *ShapeDeserializer) readByteString() ([]byte, error) {
+	if d.eof() {
+		return nil, errUnexpectedEOF
+	}
+	if d.peekMajor() != majorTypeSlice {
+		return nil, fmt.Errorf("expected byte string, got major type %d", d.peekMajor())
+	}
+
+	if d.peekMinor() != minorIndefinite {
+		n, err := d.readArg()
+		if err != nil {
+			return nil, err
+		}
+		return d.take(n)
+	}
+
+	d.off++
+	b := []byte{}
+	for {
+		if d.eof() {
+			return nil, errUnexpectedEOF
+		}
+		if d.p[d.off] == 0xff {
+			d.off++
+			return b, nil
+		}
+		if d.peekMajor() != majorTypeSlice || d.peekMinor() == minorIndefinite {
+			return nil, fmt.Errorf("expected definite length byte string chunk")
+		}
+
+		chunk, err := d.readByteString()
+		if err != nil {
+			return nil, err
+		}
+		b = append(b, chunk...)
+	}
 }
 
 // ReadBigDecimal implements [smithy.ShapeDeserializer].
@@ -873,12 +909,17 @@ func (d *ShapeDeserializer) ReadBigDecimal(s *smithy.Schema, v *smithy.BigDecima
 	if d.peekMajor() != majorTypeList {
 		return fmt.Errorf("expected array in decimal fraction, got major type %d", d.peekMajor())
 	}
-	n, err := d.readArg()
-	if err != nil {
-		return err
-	}
-	if n != 2 {
-		return fmt.Errorf("decimal fraction must have 2 elements, got %d", n)
+	indefinite := d.peekMinor() == minorIndefinite
+	if indefinite {
+		d.off++
+	} else {
+		n, err := d.readArg()
+		if err != nil {
+			return err
+		}
+		if n != 2 {
+			return fmt.Errorf("decimal fraction must have 2 elements, got %d", n)
+		}
 	}
 
 	exponent, err := d.readInt64()
@@ -889,6 +930,16 @@ func (d *ShapeDeserializer) ReadBigDecimal(s *smithy.Schema, v *smithy.BigDecima
 	mantissa, err := d.readBigInt()
 	if err != nil {
 		return fmt.Errorf("decimal fraction mantissa: %w", err)
+	}
+
+	if indefinite {
+		if d.eof() {
+			return errUnexpectedEOF
+		}
+		if d.p[d.off] != 0xff {
+			return fmt.Errorf("decimal fraction must have 2 elements")
+		}
+		d.off++
 	}
 
 	*v = smithy.BigDecimal{Mantissa: mantissa, Exp: exponent}

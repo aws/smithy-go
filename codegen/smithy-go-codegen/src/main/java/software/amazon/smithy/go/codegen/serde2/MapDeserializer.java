@@ -223,9 +223,19 @@ public class MapDeserializer implements Writable {
             case DOCUMENT ->
                     goTemplate("d.ReadDocument(s.MapValue(), &vv)");
 
-            case BIG_INTEGER ->
-                    goTemplate("var vp *$T\nif err := d.ReadBigInt(s.MapValue(), &vp); err != nil { return err }\nvv = *vp",
-                            ctx.symbolProvider().toSymbol(value));
+            // sparse vv is already a *big.Int. dense vv is a big.Int value,
+            // so read through a pointer and copy it out
+            case BIG_INTEGER -> shape.hasTrait(SparseTrait.class)
+                    ? goTemplate("d.ReadBigInt(s.MapValue(), &vv)")
+                    : goTemplate("""
+                    func() error {
+                        var vp *$T
+                        if err := d.ReadBigInt(s.MapValue(), &vp); err != nil {
+                            return err
+                        }
+                        vv = *vp
+                        return nil
+                    }()""", ctx.symbolProvider().toSymbol(value));
             case BIG_DECIMAL ->
                     goTemplate("d.ReadBigDecimal(s.MapValue(), &vv)");
             case MEMBER, OPERATION, RESOURCE, SERVICE ->

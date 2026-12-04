@@ -661,11 +661,15 @@ func (d *ShapeDeserializer) ReadBigInt(s *smithy.Schema, v **big.Int) error {
 	if isNil, err := d.ReadNil(s); isNil || err != nil {
 		return err
 	}
-	text, err := d.readNumericText("bigInteger")
+	text, quoted, err := d.readNumericText("bigInteger")
 	if err != nil {
 		return err
 	}
-	n, err := bignum.ParseInteger(text)
+	parse := bignum.ParseInteger
+	if quoted && d.opts.StrictArbitraryPrecision {
+		parse = bignum.ParseIntegerStrict
+	}
+	n, err := parse(text)
 	if err != nil {
 		return fmt.Errorf("deserialize bigInteger: %w", err)
 	}
@@ -682,11 +686,15 @@ func (d *ShapeDeserializer) ReadBigDecimal(s *smithy.Schema, v *smithy.BigDecima
 	if isNil, err := d.ReadNil(s); isNil || err != nil {
 		return err
 	}
-	text, err := d.readNumericText("bigDecimal")
+	text, quoted, err := d.readNumericText("bigDecimal")
 	if err != nil {
 		return err
 	}
-	dec, err := bignum.ParseDecimal(text)
+	parse := bignum.ParseDecimal
+	if quoted && d.opts.StrictArbitraryPrecision {
+		parse = bignum.ParseDecimalStrict
+	}
+	dec, err := parse(text)
 	if err != nil {
 		return fmt.Errorf("deserialize bigDecimal: %w", err)
 	}
@@ -695,35 +703,36 @@ func (d *ShapeDeserializer) ReadBigDecimal(s *smithy.Schema, v *smithy.BigDecima
 }
 
 // readNumericText returns the next token's decimal text, accepting either a bare
-// JSON number or a JSON string holding one.
+// JSON number or a JSON string holding one. The second result reports whether
+// it was a string.
 //
 // The returned bytes are copied out of the parse buffer, which is pooled and
 // reused once the deserializer is closed.
-func (d *ShapeDeserializer) readNumericText(what string) ([]byte, error) {
+func (d *ShapeDeserializer) readNumericText(what string) ([]byte, bool, error) {
 	tok, err := d.next()
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if len(tok) == 0 {
-		return nil, fmt.Errorf("expected %s, got empty token", what)
+		return nil, false, fmt.Errorf("expected %s, got empty token", what)
 	}
 
 	if isS(tok) {
 		if d.p.escaped {
 			s, err := unquote(tok)
 			if err != nil {
-				return nil, err
+				return nil, false, err
 			}
-			return []byte(s), nil
+			return []byte(s), true, nil
 		}
-		return append([]byte(nil), tok[1:len(tok)-1]...), nil
+		return append([]byte(nil), tok[1:len(tok)-1]...), true, nil
 	}
 
 	if isLCB(tok) || isLSB(tok) || isT(tok) || isF(tok) {
-		return nil, fmt.Errorf("expected %s, got %s", what, tok)
+		return nil, false, fmt.Errorf("expected %s, got %s", what, tok)
 	}
 
-	return append([]byte(nil), tok...), nil
+	return append([]byte(nil), tok...), false, nil
 }
 
 // DirectReadStruct is a concrete-type fast path that avoids interface dispatch.
