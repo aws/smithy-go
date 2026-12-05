@@ -1,0 +1,9 @@
+{
+    "id": "c28ea5a0-47c3-4160-b345-daba2171ff98",
+    "type": "bugfix",
+    "collapse": true,
+    "description": "Fix ParseEpochSeconds and FormatEpochSeconds returning wrong values for times outside the int64 nanosecond range.",
+    "modules": [
+        "."
+    ]
+}
