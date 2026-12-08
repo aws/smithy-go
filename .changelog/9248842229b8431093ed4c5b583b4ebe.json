@@ -1,0 +1,8 @@
+{
+    "id": "92488422-29b8-4310-93ed-4c5b583b4ebe",
+    "type": "bugfix",
+    "description": "Fix awsQuery and ec2Query schema serialization of nested collections and of shapes that carry @xmlName, and accept comments inside XML text.",
+    "modules": [
+        "."
+    ]
+}
