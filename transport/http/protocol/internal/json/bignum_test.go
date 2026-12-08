@@ -311,6 +311,25 @@ func TestWriteBignum_DigitLimitRecordsError(t *testing.T) {
 	}
 }
 
+// A non-nil bigDecimal with a nil Mantissa is not a valid number. It is
+// reported, not written as null.
+func TestWriteBigDecimal_NilMantissaRecordsError(t *testing.T) {
+	root, _, dm := bignumSchema()
+
+	s := NewShapeSerializer()
+	defer s.Close()
+	s.WriteStruct(root)
+	s.WriteBigDecimal(dm, &smithy.BigDecimal{})
+	s.CloseStruct()
+
+	if want := `{}`; string(s.Bytes()) != want {
+		t.Errorf("got %s, want %s", s.Bytes(), want)
+	}
+	if err := s.SerializationError(); err == nil {
+		t.Error("SerializationError() = nil, want nil Mantissa error")
+	}
+}
+
 // Text that does not denote a whole number is rejected for bigInteger, and
 // text that does is accepted in exponent notation.
 func TestReadBignum_Integer(t *testing.T) {

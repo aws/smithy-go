@@ -139,7 +139,7 @@ public class MapSerializer implements Writable {
             case DOCUMENT ->
                     goTemplate("s.WriteDocument(schema.MapValue(), &smithydocument.Opaque{Value: vv})");
 
-            // dense values are values, not pointers
+            // these are pointers even in a dense map, and a nil is written as null
             case BIG_INTEGER ->
                     goTemplate("s.WriteBigInt(schema.MapValue(), vv)");
             case BIG_DECIMAL ->

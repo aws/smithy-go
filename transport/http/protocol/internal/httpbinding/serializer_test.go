@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"math/big"
+	"slices"
 	"testing"
 
 	"github.com/aws/smithy-go"
@@ -193,5 +194,67 @@ func TestSerializeBignumBindings_DigitLimit(t *testing.T) {
 	}
 	if v := req.Build(context.Background()).Header.Get("X-Big"); v != "" {
 		t.Errorf("header was written: %.20q", v)
+	}
+}
+
+// A nil element of a bound list has no text to write and must not fall
+// through to the body.
+func TestSerializeBignumBindings_NilListElement(t *testing.T) {
+	list := smithy.NewSchema(smithy.ShapeID{Namespace: "test", Name: "BigList"}, smithy.ShapeTypeList, 1)
+	list.AddMember("member", prelude.BigInteger)
+
+	in := smithy.NewSchema(smithy.ShapeID{Namespace: "test", Name: "BigInput"}, smithy.ShapeTypeStructure, 2,
+		&traits.HTTP{Method: "POST", URI: "/"})
+	in.AddMember("header", list, &traits.HTTPHeader{Name: "X-Big"})
+	in.AddMember("body", prelude.BigInteger)
+
+	req := smithyhttp.NewStackRequest().(*smithyhttp.Request)
+	s, err := NewShapeSerializer(in, req, internaljson.NewShapeSerializer())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	s.WriteStruct(in)
+	s.WriteList(in.Member("header"))
+	s.WriteBigInt(list.Member("member"), big.NewInt(1))
+	s.WriteBigInt(list.Member("member"), nil)
+	s.WriteBigInt(list.Member("member"), big.NewInt(2))
+	s.CloseList()
+	s.WriteBigInt(in.Member("body"), big.NewInt(42))
+	s.CloseStruct()
+	if err := s.Build(nil, "application/json"); err != nil {
+		t.Fatal(err)
+	}
+
+	built := req.Build(context.Background())
+	if got, want := built.Header.Values("X-Big"), []string{"1", "2"}; !slices.Equal(got, want) {
+		t.Errorf("header: got %q, want %q", got, want)
+	}
+	body, err := io.ReadAll(built.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := string(body), `{"body":42}`; got != want {
+		t.Errorf("body: got %s, want %s", got, want)
+	}
+}
+
+func TestSerializeBignumBindings_NilMantissa(t *testing.T) {
+	in := smithy.NewSchema(smithy.ShapeID{Namespace: "test", Name: "BigInput"}, smithy.ShapeTypeStructure, 1,
+		&traits.HTTP{Method: "POST", URI: "/"})
+	in.AddMember("body", prelude.BigDecimal)
+
+	req := smithyhttp.NewStackRequest().(*smithyhttp.Request)
+	s, err := NewShapeSerializer(in, req, internaljson.NewShapeSerializer())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	s.WriteStruct(in)
+	s.WriteBigDecimal(in.Member("body"), &smithy.BigDecimal{})
+	s.CloseStruct()
+
+	if err := s.SerializationError(); err == nil {
+		t.Error("SerializationError() = nil, want nil Mantissa error")
 	}
 }

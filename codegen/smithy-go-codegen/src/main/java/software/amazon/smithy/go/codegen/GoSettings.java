@@ -277,8 +277,10 @@ public final class GoSettings {
 
         Set<ShapeId> resolvedProtocols = serviceIndex.getProtocols(service).keySet();
 
+        // rpcv2Json can only be generated with schema-based serde
         var byPriority = PROTOCOLS_BY_PRIORITY.stream()
                 .filter(resolvedProtocols::contains)
+                .filter(it -> !useLegacySerde || !it.equals(Rpcv2JsonTrait.ID))
                 .toList();
         return byPriority.stream()
                 .filter(supportedProtocolTraits::contains)

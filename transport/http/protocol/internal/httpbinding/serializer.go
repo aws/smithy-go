@@ -626,7 +626,7 @@ func (s *ShapeSerializer) WriteNil(schema *smithy.Schema) {
 // WriteBigInt implements [smithy.ShapeSerializer].
 func (s *ShapeSerializer) WriteBigInt(schema *smithy.Schema, v *big.Int) {
 	if v == nil {
-		s.input.WriteBigInt(schema, v)
+		s.writeNilBig(schema, func() { s.input.WriteBigInt(schema, v) })
 		return
 	}
 
@@ -641,8 +641,8 @@ func (s *ShapeSerializer) WriteBigInt(schema *smithy.Schema, v *big.Int) {
 
 // WriteBigDecimal implements [smithy.ShapeSerializer].
 func (s *ShapeSerializer) WriteBigDecimal(schema *smithy.Schema, v *smithy.BigDecimal) {
-	if v == nil || v.Mantissa == nil {
-		s.input.WriteBigDecimal(schema, v)
+	if v == nil {
+		s.writeNilBig(schema, func() { s.input.WriteBigDecimal(schema, v) })
 		return
 	}
 
@@ -667,6 +667,15 @@ func (s *ShapeSerializer) SerializationError() error {
 func (s *ShapeSerializer) setErr(err error) {
 	if s.err == nil {
 		s.err = err
+	}
+}
+
+// writeNilBig writes a nil bigInteger or bigDecimal. Only a member in the body
+// can hold it, as null. A bound member has no text to write, so a nil is
+// dropped rather than leaked into the body.
+func (s *ShapeSerializer) writeNilBig(schema *smithy.Schema, body func()) {
+	if bt, _ := s.resolveBinding(schema); bt == bindBody {
+		body()
 	}
 }
 

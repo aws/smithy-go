@@ -34,6 +34,7 @@ import software.amazon.smithy.model.shapes.StructureShape;
 import software.amazon.smithy.model.traits.ProtocolDefinitionTrait;
 import software.amazon.smithy.model.traits.Trait;
 import software.amazon.smithy.protocol.traits.Rpcv2CborTrait;
+import software.amazon.smithy.protocol.traits.Rpcv2JsonTrait;
 
 // Implements the protocol selection test cases in the rpcv2 CBOR SEP (protocol-selection_smithy-rpc-v2.md).
 public class ResolveProtocolTest {
@@ -121,5 +122,36 @@ public class ResolveProtocolTest {
 
         var protocol = new GoSettings().resolveServiceProtocol(ServiceIndex.of(model), service, SUPPORTED_PROTOCOLS);
         assertThat(protocol, equalTo(AwsQueryTrait.ID));
+    }
+
+    @Test
+    public void testResolveRpcv2JsonWithSchemaSerde() {
+        var service = buildTestService(
+                Rpcv2JsonTrait.builder().build(),
+                AwsJson1_0Trait.builder().build());
+        var protocol = resolveWithRpcv2Json(service, false);
+        assertThat(protocol, equalTo(Rpcv2JsonTrait.ID));
+    }
+
+    @Test
+    public void testResolveRpcv2JsonSkippedWithLegacySerde() {
+        var service = buildTestService(
+                Rpcv2JsonTrait.builder().build(),
+                AwsJson1_0Trait.builder().build());
+        var protocol = resolveWithRpcv2Json(service, true);
+        assertThat(protocol, equalTo(AwsJson1_0Trait.ID));
+    }
+
+    private ShapeId resolveWithRpcv2Json(ServiceShape service, boolean useLegacySerde) {
+        var pd = ProtocolDefinitionTrait.builder().build();
+        var model = buildTestModel(service).toBuilder()
+                .addShape(StructureShape.builder().id(Rpcv2JsonTrait.ID).addTrait(pd).build())
+                .build();
+        var supported = new java.util.HashSet<>(SUPPORTED_PROTOCOLS);
+        supported.add(Rpcv2JsonTrait.ID);
+
+        var settings = new GoSettings();
+        settings.setUseLegacySerde(useLegacySerde);
+        return settings.resolveServiceProtocol(ServiceIndex.of(model), service, supported);
     }
 }

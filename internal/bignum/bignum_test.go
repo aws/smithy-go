@@ -162,6 +162,22 @@ func TestParseInteger_Rejects(t *testing.T) {
 	}
 }
 
+func TestParseInteger_ExtremeNegativeExponent(t *testing.T) {
+	for _, in := range []string{
+		"15E-9223372036854775808",
+		"1E-9223372036854775808",
+		"1.5E-9223372036854775808",
+		"0.5E-9223372036854775807",
+	} {
+		t.Run(in, func(t *testing.T) {
+			_, err := ParseInteger([]byte(in))
+			if err == nil || !strings.Contains(err.Error(), "not a whole number") {
+				t.Errorf("ParseInteger(%q) = %v, want not a whole number error", in, err)
+			}
+		})
+	}
+}
+
 func TestParseInteger_ExponentNotation(t *testing.T) {
 	for _, tt := range []struct {
 		in   string

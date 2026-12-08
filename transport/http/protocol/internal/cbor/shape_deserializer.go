@@ -947,11 +947,15 @@ func (d *ShapeDeserializer) ReadBigDecimal(s *smithy.Schema, v **smithy.BigDecim
 }
 
 // atDecimalFraction reports whether the next value is a tag 4, without
-// consuming anything.
+// consuming anything. Tag 4 may be encoded in the initial byte or, less
+// compactly, with a one-byte argument.
 func (d *ShapeDeserializer) atDecimalFraction() bool {
 	if d.eof() || d.peekMajor() != majorTypeTag {
 		return false
 	}
-	// Tag 4 fits in the minor value, so no argument bytes follow.
-	return d.peekMinor() == tagDecimalFraction
+
+	off := d.off
+	tag, err := d.readArg()
+	d.off = off
+	return err == nil && tag == tagDecimalFraction
 }
