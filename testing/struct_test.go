@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"io"
 	"math"
+	"math/big"
 	"strings"
 	"testing"
 
+	"github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 	"github.com/aws/smithy-go/ptr"
 )
@@ -340,3 +342,36 @@ var _ documentInterface = (*mockDocumentMarshaler)(nil)
 
 func (m *mockDocumentMarshaler) MarshalSmithyDocument() ([]byte, error)      { return m.p, m.err }
 func (m *mockDocumentMarshaler) UnmarshalSmithyDocument(v interface{}) error { return nil }
+
+func TestCompareValues_BigDecimal(t *testing.T) {
+	dec := func(m int64, e int64) *smithy.BigDecimal {
+		return &smithy.BigDecimal{Mantissa: big.NewInt(m), Exp: e}
+	}
+
+	for name, tt := range map[string]struct {
+		A, B      *smithy.BigDecimal
+		ExpectErr string
+	}{
+		"same":                   {A: dec(15, -1), B: dec(15, -1)},
+		"scale ignored":          {A: dec(15, -1), B: dec(150, -2)},
+		"scale ignored, reverse": {A: dec(1, -5), B: dec(10, -6)},
+		"zero":                   {A: dec(0, 0), B: dec(0, -7)},
+		"both nil":               {},
+		"mantissa differs":       {A: dec(15, -1), B: dec(16, -1), ExpectErr: "bigDecimal(15E-1) != bigDecimal(16E-1)"},
+		"magnitude differs":      {A: dec(15, -1), B: dec(15, -2), ExpectErr: "bigDecimal(15E-1) != bigDecimal(15E-2)"},
+		"nil expected":           {B: dec(15, -1), ExpectErr: "nil != non-nil"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := CompareValues(tt.A, tt.B)
+			if tt.ExpectErr == "" {
+				if err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tt.ExpectErr) {
+				t.Fatalf("got error %v, want %q", err, tt.ExpectErr)
+			}
+		})
+	}
+}

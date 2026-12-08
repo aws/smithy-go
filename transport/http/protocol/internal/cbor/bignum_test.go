@@ -119,6 +119,20 @@ func TestWriteBigDecimal_DecimalFraction(t *testing.T) {
 	}
 }
 
+func TestWriteBigDecimal_NilMantissaRecordsError(t *testing.T) {
+	root := smithy.NewSchema(smithy.ShapeID{Namespace: "test", Name: "Root"}, smithy.ShapeTypeStructure, 1)
+	root.AddMember("d", prelude.BigDecimal)
+
+	s := NewShapeSerializer()
+	s.WriteStruct(root)
+	s.WriteBigDecimal(root.Member("d"), &smithy.BigDecimal{})
+	s.CloseStruct()
+
+	if err := s.SerializationError(); err == nil {
+		t.Error("SerializationError() = nil, want nil Mantissa error")
+	}
+}
+
 func TestBigIntegerRoundTrip(t *testing.T) {
 	for _, v := range []string{
 		"0", "1", "-1", "42", "-42",
@@ -199,6 +213,29 @@ func TestReadBignum_AcceptsPlainIntegers(t *testing.T) {
 	}
 	if gotDec.Mantissa.String() != "42" || gotDec.Exp != 0 {
 		t.Errorf("bigDecimal from plain int: got {%s,%d}, want {42,0}", gotDec.Mantissa, gotDec.Exp)
+	}
+}
+
+// Tag 4 may carry its number in a one-byte argument instead of the initial
+// byte. Both forms decode the same.
+func TestReadBigDecimal_TagWithArgumentByte(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		in   []byte
+	}{
+		{"compact", []byte{0xc4, 0x82, 0x20, 0x0f}},
+		{"one-byte argument", []byte{0xd8, 0x04, 0x82, 0x20, 0x0f}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			d := NewShapeDeserializer(tt.in)
+			var got *smithy.BigDecimal
+			if err := d.ReadBigDecimal(prelude.BigDecimal, &got); err != nil {
+				t.Fatalf("ReadBigDecimal: %v", err)
+			}
+			if got.Mantissa.String() != "15" || got.Exp != -1 {
+				t.Errorf("got {%s,%d}, want {15,-1}", got.Mantissa, got.Exp)
+			}
+		})
 	}
 }
 

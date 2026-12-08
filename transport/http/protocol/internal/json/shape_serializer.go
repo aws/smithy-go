@@ -397,7 +397,7 @@ func (s *ShapeSerializer) WriteBigInt(schema *smithy.Schema, v *big.Int) {
 // both cases the value's full decimal text is emitted, so no precision or
 // scale is lost by this codec.
 func (s *ShapeSerializer) WriteBigDecimal(schema *smithy.Schema, v *smithy.BigDecimal) {
-	if v == nil || v.Mantissa == nil {
+	if v == nil {
 		s.WriteNil(schema)
 		return
 	}

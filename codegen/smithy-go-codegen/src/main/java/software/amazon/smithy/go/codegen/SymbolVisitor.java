@@ -406,6 +406,9 @@ public final class SymbolVisitor implements SymbolProvider, ShapeVisitor<Symbol>
 
     @Override
     public Symbol bigDecimalShape(BigDecimalShape shape) {
+        if (settings.useLegacySerde()) {
+            return bigSymbol(shape, "*big.Float", SmithyGoDependency.BIG);
+        }
         return bigSymbol(shape, "*smithy.BigDecimal", SmithyGoDependency.SMITHY);
     }
 

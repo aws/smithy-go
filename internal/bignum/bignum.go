@@ -36,6 +36,10 @@ func errTooManyDigits(text []byte) error {
 	return fmt.Errorf("number exceeds %d digits: %.32q", MaxConversionDigits, text)
 }
 
+func errNotWholeNumber(text []byte) error {
+	return fmt.Errorf("decimal number is not a whole number: %.32q", text)
+}
+
 // ParseInteger parses decimal text for a whole number into a big.Int.
 //
 // Exponent notation and a fractional part are accepted when the text still
@@ -58,7 +62,11 @@ func ParseInteger(text []byte) (*big.Int, error) {
 		return new(big.Int), nil
 	}
 
-	// The value is sig * 10**shift.
+	// The value is sig * 10**shift. An exponent this negative drops more
+	// digits than the text can have, and would overflow the subtraction.
+	if n.exp < math.MinInt64+int64(n.frac) {
+		return nil, errNotWholeNumber(text)
+	}
 	shift := n.exp - int64(n.frac)
 	if shift >= 0 {
 		if shift > MaxConversionDigits-int64(len(sig)) {
@@ -66,9 +74,12 @@ func ParseInteger(text []byte) (*big.Int, error) {
 		}
 		sig = append(sig, bytes.Repeat([]byte{'0'}, int(shift))...)
 	} else {
+		if shift < -int64(len(sig)) {
+			return nil, errNotWholeNumber(text)
+		}
 		drop := -shift
-		if drop > int64(len(sig)) || !allZeros(sig[int64(len(sig))-drop:]) {
-			return nil, fmt.Errorf("decimal number is not a whole number: %.32q", text)
+		if !allZeros(sig[int64(len(sig))-drop:]) {
+			return nil, errNotWholeNumber(text)
 		}
 		sig = sig[:int64(len(sig))-drop]
 	}

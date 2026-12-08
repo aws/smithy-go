@@ -2,6 +2,7 @@ package cbor
 
 import (
 	"encoding/binary"
+	"errors"
 	"math"
 	"math/big"
 	"time"
@@ -17,6 +18,8 @@ type ShapeSerializer struct {
 	head []byte
 
 	opts ShapeSerializerOptions
+
+	err error
 
 	// rootSchema is the schema passed to the first WriteStruct call,
 	// used by the protocol to determine if the input is a Unit shape.
@@ -35,6 +38,18 @@ func NewShapeSerializer(opts ...func(*ShapeSerializerOptions)) *ShapeSerializer 
 		fn(&o)
 	}
 	return &ShapeSerializer{opts: o}
+}
+
+// SerializationError returns the first error hit while writing a value. The
+// value that failed is not written.
+func (s *ShapeSerializer) SerializationError() error {
+	return s.err
+}
+
+func (s *ShapeSerializer) setErr(err error) {
+	if s.err == nil {
+		s.err = err
+	}
 }
 
 // Bytes returns the serialized CBOR bytes.
@@ -283,8 +298,12 @@ func (s *ShapeSerializer) writeBignum(v *big.Int) {
 // denoting mantissa * 10**exponent. [smithy.BigDecimal] already holds exactly
 // those two parts, so this is a direct encode with no conversion.
 func (s *ShapeSerializer) WriteBigDecimal(schema *smithy.Schema, v *smithy.BigDecimal) {
-	if v == nil || v.Mantissa == nil {
+	if v == nil {
 		s.WriteNil(schema)
+		return
+	}
+	if v.Mantissa == nil {
+		s.setErr(errors.New("serialize bigDecimal: nil Mantissa"))
 		return
 	}
 
