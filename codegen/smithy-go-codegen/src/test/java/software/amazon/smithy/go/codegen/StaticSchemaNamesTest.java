@@ -12,6 +12,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import software.amazon.smithy.model.node.Node;
@@ -112,16 +113,78 @@ public class StaticSchemaNamesTest {
     }
 
     @Test
-    public void rejectsAnOverCapacityNameSet() {
-        var names = IntStream.range(0, 63).mapToObj(i -> "Shape" + i).toList();
+    public void namesBeyondTheCodeSpaceFallBack() {
+        // One digit gives 62 codes for 100 names, so at least 38 names cannot get a code.
+        var names = IntStream.range(0, 100).mapToObj(i -> "Shape" + i).toList();
+        var codes = StaticSchemaNames.assign(names, 1, c -> false);
 
-        assertThrows(IllegalArgumentException.class, () -> StaticSchemaNames.assign(names, 1, c -> false));
+        assertEquals(names.size(), codes.size());
+        assertEquals(names.size(), new HashSet<>(codes.values()).size());
+        var fallbacks = 0;
+        for (var name : names) {
+            if (codes.get(name).startsWith("_")) {
+                assertEquals("_" + name, codes.get(name));
+                fallbacks++;
+            }
+        }
+        assertTrue(fallbacks >= 38, "fallbacks " + fallbacks);
     }
 
     @Test
-    public void rejectsWhenAllProbeCodesAreUnusable() {
-        assertThrows(IllegalStateException.class,
-                () -> StaticSchemaNames.assign(List.of("Shape"), 1, c -> true));
+    public void rejectsANonPositiveLength() {
+        assertThrows(IllegalArgumentException.class, () -> StaticSchemaNames.assign(List.of("Shape"), 0, c -> false));
+    }
+
+    @Test
+    public void fallsBackWhenAllProbeCodesAreUnusable() {
+        assertEquals(Map.of("Shape", "_Shape"), StaticSchemaNames.assign(List.of("Shape"), 1, c -> true));
+    }
+
+    @Test
+    public void probesUpToTheLimitBeforeFallingBack() {
+        var last = StaticSchemaNames.code("Shape", StaticSchemaNames.MAX_PROBES, 4);
+        var beyond = StaticSchemaNames.code("Shape", StaticSchemaNames.MAX_PROBES + 1, 4);
+
+        assertEquals(Map.of("Shape", last), StaticSchemaNames.assign(List.of("Shape"), 4, c -> !c.equals(last)));
+        assertEquals(Map.of("Shape", "_Shape"),
+                StaticSchemaNames.assign(List.of("Shape"), 4, c -> !c.equals(beyond)));
+    }
+
+    @Test
+    public void fallbackNeverEqualsACode() {
+        // Codes only use base-62 digits, so a fallback, which starts with an underscore, cannot equal one. This
+        // matters most for short names: the four-character name "Tags" could otherwise equal another name's code.
+        for (var name : List.of("", "Tags", "_arnType", "Shape_Member")) {
+            for (int probe = 0; probe <= StaticSchemaNames.MAX_PROBES; probe++) {
+                for (int length : new int[] {1, 4}) {
+                    assertTrue(StaticSchemaNames.code(name, probe, length).matches("[0-9a-zA-Z]+"), name);
+                }
+            }
+        }
+
+        // With more names than codes, every value is either a code or the name's fallback, and no two are equal.
+        var names = new ArrayList<>(IntStream.range(0, 200).mapToObj(i -> "Shape" + i).toList());
+        names.add("Tags");
+        var codes = StaticSchemaNames.assign(names, 1, c -> false);
+        var assigned = new HashSet<String>();
+        for (var name : names) {
+            var c = codes.get(name);
+            assertTrue(c.matches("[0-9a-zA-Z]") || c.equals("_" + name), name + " -> " + c);
+            assertTrue(assigned.add(c), "duplicate " + c);
+        }
+        assertEquals(62, assigned.stream().filter(c -> !c.startsWith("_")).count());
+    }
+
+    @Test
+    public void fallbackIsStableAndIndependentOfOrder() {
+        var names = IntStream.range(0, 100).mapToObj(i -> "Shape" + i).toList();
+        var codes = StaticSchemaNames.assign(names, 1, c -> false);
+
+        var shuffled = new ArrayList<>(names);
+        Collections.shuffle(shuffled, new Random(763));
+        shuffled.addAll(names); // duplicates are ignored
+        assertEquals(codes, StaticSchemaNames.assign(shuffled, 1, c -> false));
+        assertEquals(codes, StaticSchemaNames.assign(names, 1, c -> false));
     }
 
     @Test

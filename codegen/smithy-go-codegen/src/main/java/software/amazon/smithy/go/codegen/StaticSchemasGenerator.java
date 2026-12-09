@@ -365,7 +365,9 @@ public class StaticSchemasGenerator implements Writable {
     // StaticSchemaNames), so that they are short and stay the same when other shapes are added or removed:
     //   s<code> schema, e<code> its extensions, i<code> shape name, m<code> members, h<code> member hash,
     //   t<number> trait set, p<Name> prelude shape name.
-    // Exported names start with an upper case letter or an underscore, so none of these can collide with them.
+    // A schema name that finds no code gets the fallback "_" + name, giving s_<Name>, e_<Name>, ...; this never
+    // happens with realistic models. Exported names start with an upper case letter or an underscore, so none of
+    // these can collide with them.
     private static final String SCHEMA_PREFIXES = "seimh";
 
     private static boolean unusable(String code, String prefixes) {

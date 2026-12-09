@@ -23,11 +23,24 @@ import java.util.function.Predicate;
  *
  * <p>When two names hash to the same code, or a code is unusable (for instance because a prefixed form of it is a
  * Go keyword), the names involved are sorted, the first keeps the code and each of the others probes
- * SHA-256(name + "\0" + k) for k = 1, 2, ... until it finds a free, usable code. A name therefore only moves when it
- * collides, and only the names in that collision are affected.
+ * SHA-256(name + "\0" + k) for k = 1, 2, ... up to {@link #MAX_PROBES} until it finds a free, usable code. A name
+ * therefore only moves when it collides, and only the names in that collision are affected.
+ *
+ * <p>A name that finds no code within {@link #MAX_PROBES} probes is assigned {@code "_" + name} instead. Codes only
+ * use base-62 digits, so this fallback never equals a code, and since names are distinct, neither do two fallbacks.
+ * It depends only on the name, so it is as stable as a code. The fallback is not checked against the unusable
+ * predicate, which is meant for codes: the generator's reserved words and helper names contain no underscore, so no
+ * prefixed fallback can be one of them. With realistic numbers of names the fallback never happens; it only means
+ * that assignment always succeeds.
  */
 final class StaticSchemaNames {
     private static final String DIGITS = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+
+    /** Alternative codes a colliding name tries before it falls back to {@code "_" + name}. */
+    static final int MAX_PROBES = 64;
+
+    /** Prefix of the fallback assigned to a name that finds no code; it is not a base-62 digit. */
+    static final String FALLBACK_PREFIX = "_";
 
     /** Go keywords and predeclared identifiers. */
     static final Set<String> GO_RESERVED = Set.of(
@@ -67,23 +80,21 @@ final class StaticSchemaNames {
     }
 
     /**
-     * Assigns a distinct code to every name.
+     * Assigns a distinct code to every name, or the fallback {@code "_" + name} to a name that finds no free, usable
+     * code within {@link #MAX_PROBES} probes.
      *
      * @param names    the names; duplicates are ignored and the result does not depend on their order
      * @param length   the number of base-62 digits of a code
      * @param unusable codes that must not be assigned
-     * @return the code of every name
+     * @return the code or fallback of every name
      */
     static Map<String, String> assign(Collection<String> names, int length, Predicate<String> unusable) {
-        var uniqueNames = new TreeSet<>(names);
-        long codeSpace = codeSpace(length);
-        if (uniqueNames.size() > codeSpace) {
-            throw new IllegalArgumentException("more names than available codes: " + uniqueNames.size() + " > "
-                    + codeSpace);
+        if (length <= 0) {
+            throw new IllegalArgumentException("code length must be positive");
         }
 
         var byCode = new TreeMap<String, List<String>>();
-        for (var name : uniqueNames) {
+        for (var name : new TreeSet<>(names)) {
             byCode.computeIfAbsent(code(name, 0, length), k -> new ArrayList<>()).add(name);
         }
 
@@ -102,35 +113,19 @@ final class StaticSchemaNames {
         }
 
         for (var name : losers) {
-            long maxProbe = Math.min(codeSpace, Integer.MAX_VALUE - 1L);
-            for (long probe = 1; probe <= maxProbe; probe++) {
-                var c = code(name, (int) probe, length);
-                if (!taken.contains(c) && !unusable.test(c)) {
-                    result.put(name, c);
-                    taken.add(c);
-                    break;
-                }
-                if (probe == maxProbe) {
-                    throw new IllegalStateException("no usable code for " + name + " after " + maxProbe + " probes");
-                }
-            }
+            result.put(name, probe(name, length, taken, unusable));
         }
         return result;
     }
 
-    private static long codeSpace(int length) {
-        if (length <= 0) {
-            throw new IllegalArgumentException("code length must be positive");
-        }
-
-        long result = 1;
-        for (int i = 0; i < length; i++) {
-            if (result > Long.MAX_VALUE / 62) {
-                return Long.MAX_VALUE;
+    private static String probe(String name, int length, Set<String> taken, Predicate<String> unusable) {
+        for (int probe = 1; probe <= MAX_PROBES; probe++) {
+            var c = code(name, probe, length);
+            if (!unusable.test(c) && taken.add(c)) {
+                return c;
             }
-            result *= 62;
         }
-        return result;
+        return FALLBACK_PREFIX + name;
     }
 
     private static byte[] sha256(byte[] input) {
