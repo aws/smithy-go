@@ -180,7 +180,8 @@ public class GoJmespathExpressionGenerator {
     }
 
     private Variable visitFilterProjection(FilterProjectionExpression expr, Variable current) {
-        var unfiltered = visitProjection(new ProjectionExpression(expr.getLeft(), expr.getRight()), current);
+        // the filter applies to the elements of the LHS, the RHS (if any) is then projected over the filtered result
+        var unfiltered = visit(expr.getLeft(), current);
         if (!(unfiltered.shape instanceof CollectionShape unfilteredCol)) {
             throw new CodegenException("projection did not create a list: " + expr);
         }
@@ -198,7 +199,7 @@ public class GoJmespathExpressionGenerator {
                     }""", filterResult.ident, ident);
         });
 
-        return new Variable(unfiltered.shape, ident, type);
+        return project(new Variable(unfiltered.shape, ident, type), expr.getRight(), expr);
     }
 
     private Variable visitAnd(AndExpression expr, Variable current) {
@@ -277,8 +278,12 @@ public class GoJmespathExpressionGenerator {
     }
 
     private Variable visitProjection(ProjectionExpression expr, Variable current) {
-        var left = visit(expr.getLeft(), current);
-        if (expr.getRight() instanceof CurrentExpression) { // e.g. "Field[]" - the projection is just itself
+        return project(visit(expr.getLeft(), current), expr.getRight(), expr);
+    }
+
+    // projects right over each element of left, which must already have been evaluated
+    private Variable project(Variable left, JmespathExpression right, JmespathExpression expr) {
+        if (right instanceof CurrentExpression) { // e.g. "Field[]" - the projection is just itself
             return left;
         }
 
@@ -297,7 +302,7 @@ public class GoJmespathExpressionGenerator {
         // We have to know the element type for the list that we're generating, use a dummy writer to "peek" ahead and
         // get the traversal result
         var lookahead = new GoJmespathExpressionGenerator(ctx, new GoWriter(""))
-                .generate(expr.getRight(), new Variable(leftMember, "v", leftSymbol));
+                .generate(right, new Variable(leftMember, "v", leftSymbol));
 
         var ident = nextIdent();
         writer.write("""
@@ -306,7 +311,7 @@ public class GoJmespathExpressionGenerator {
 
         writer.indent();
         // projected.shape is the _member_ of the resulting list
-        var projected = visit(expr.getRight(), new Variable(leftMember, "v", leftSymbol));
+        var projected = visit(right, new Variable(leftMember, "v", leftSymbol));
         if (isPointable(lookahead.type)) { // projections implicitly filter out nil evaluations of RHS...
             var deref = lookahead.shape instanceof CollectionShape || lookahead.shape instanceof MapShape
                     ? "" : "*"; // ...but slices/maps do not get dereferenced

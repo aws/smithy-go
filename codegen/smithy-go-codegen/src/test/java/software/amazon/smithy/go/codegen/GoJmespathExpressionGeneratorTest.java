@@ -468,6 +468,40 @@ public class GoJmespathExpressionGeneratorTest {
     }
 
     @Test
+    public void testFilterExpressionWithProjectedField() {
+        // the filter applies to the elements of objectList, and the projection (.key) applies to the filtered result
+        var expr = "objectList[?key == 'foo'].key";
+
+        var writer = testWriter();
+        var generator = new GoJmespathExpressionGenerator(testContext(), writer);
+        var actual = generator.generate(JmespathExpression.parse(expr), new GoJmespathExpressionGenerator.Variable(
+                TEST_MODEL.expectShape(ShapeId.from("smithy.go.test#Struct")),
+                "input"
+        ));
+        assertThat(actual.shape(), Matchers.equalTo(listOf(TEST_MODEL.expectShape(ShapeId.from("smithy.api#String")))));
+        assertThat(actual.ident(), Matchers.equalTo("v6"));
+        assertThat(writer.toString(), Matchers.containsString("""
+                v1 := input.ObjectList
+                var v2 []types.Object
+                for _, v := range v1 {
+                    v3 := v.Key
+                """));
+        assertThat(writer.toString(), Matchers.containsString("""
+                    if v5 {
+                        v2 = append(v2, v)
+                    }
+                }
+                var v6 []string
+                for _, v := range v2 {
+                    v7 := v.Key
+                    if v7 != nil {
+                        v6 = append(v6, *v7)
+                    }
+                }
+                """));
+    }
+
+    @Test
     public void testNot() {
         var expr = "objectList[?!(length(innerObjectList) > `0`)]";
 
