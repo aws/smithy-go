@@ -55,6 +55,8 @@ import software.amazon.smithy.utils.StringUtils;
 import static software.amazon.smithy.go.codegen.GoWriter.goTemplate;
 
 public class SerdeResponseSnapshotTests implements GoIntegration {
+    private static final ShapeId S3_UNWRAPPED_XML_OUTPUT = ShapeId.from("aws.customizations#s3UnwrappedXmlOutput");
+
     // SDK customizations that aren't visible in the model, so they can't be
     // detected by inspecting traits
     //
@@ -100,7 +102,9 @@ public class SerdeResponseSnapshotTests implements GoIntegration {
             goDelegator.useFileWriter("response_snapshot_update_test.go", settings.getModuleName(), writer -> {
                 writer.addBuildTag("response_snapshot");
                 writer.addImport(settings.getModuleName() + "/schemas", "schemas");
-                writer.write(updateCommonSource(settings.getProtocol()));
+                var unwrapped = sortedOperations(model, service, EventStreamIndex.of(model)).stream()
+                        .anyMatch(op -> hasUnwrappedXmlOutput(op, settings.getProtocol()));
+                writer.write(updateCommonSource(settings.getProtocol(), unwrapped));
                 writer.write(updaters(model, service, symbolProvider, generator, serviceSchemaRef, protoNew,
                         settings.getProtocol()));
             });
@@ -246,7 +250,7 @@ public class SerdeResponseSnapshotTests implements GoIntegration {
 
     // updateCommonSource emits helpers used only by the (schema-serde-gated) Update tests: fixture directory creation
     // and the fixture writer. serdeRespSSPath / serdeRespSSPrefix live in the always-generated Check file.
-    private Writable updateCommonSource(ShapeId protocol) {
+    private Writable updateCommonSource(ShapeId protocol, boolean unwrappedXmlOutput) {
         return writer -> {
             writer.addUseImports(SmithyGoDependency.TESTING);
             writer.addUseImports(SmithyGoDependency.SMITHY_CBOR);
@@ -386,6 +390,32 @@ public class SerdeResponseSnapshotTests implements GoIntegration {
                             withHTTP := smithy.NewSchema(op.ID(), smithy.ShapeTypeOperation, 0,
                                 &smithytraits.HTTP{Method: "POST", URI: "/", Code: 200})
                             return smithy.NewOperationSchema(withHTTP, in, out)
+                        }
+                        """);
+            }
+            if (unwrappedXmlOutput) {
+                writer.write("""
+
+                        // s3UnwrappedXmlOutput operations return the bare member element, with the namespace on it, in
+                        // place of the output structure wrapping it. The serialized output is <Root><Member>v</Member></Root>.
+                        func serdeRespUnwrapXMLOutput(body []byte) []byte {
+                            s := strings.TrimSpace(string(body))
+                            rootEnd := strings.Index(s, ">")
+                            rootClose := strings.LastIndex(s, "</")
+                            if rootEnd < 0 || rootClose < rootEnd {
+                                return body
+                            }
+
+                            rootStart := s[:rootEnd+1]
+                            inner := s[rootEnd+1 : rootClose]
+                            innerStart := strings.Index(inner, ">")
+                            innerEnd := strings.LastIndex(inner, "<")
+                            if innerStart < 0 || innerEnd < innerStart {
+                                return body
+                            }
+
+                            name := strings.TrimSuffix(strings.Fields(strings.TrimPrefix(rootStart, "<"))[0], ">")
+                            return []byte(rootStart + inner[innerStart+1:innerEnd] + "</" + name + ">")
                         }
                         """);
             }
@@ -680,6 +710,8 @@ public class SerdeResponseSnapshotTests implements GoIntegration {
             wrap = "    body = serdeRespQueryResultEnvelope(body, \"" + operation.getId().getName() + "\")\n";
         } else if (Ec2QueryTrait.ID.equals(protocol)) {
             wrap = "    body = serdeRespEC2Envelope(body, \"" + operation.getId().getName() + "\")\n";
+        } else if (hasUnwrappedXmlOutput(operation, protocol)) {
+            wrap = "    body = serdeRespUnwrapXMLOutput(body)\n";
         }
         return goTemplate("""
                 func TestUpdateResponseSnapshot_$name:L(t $testingT:P) {
@@ -817,6 +849,10 @@ public class SerdeResponseSnapshotTests implements GoIntegration {
                         Map.entry("testingT", GoStdlibTypes.Testing.T),
                         Map.entry("ctx", GoStdlibTypes.Context.Background)
                 ));
+    }
+
+    private boolean hasUnwrappedXmlOutput(OperationShape operation, ShapeId protocol) {
+        return RestXmlTrait.ID.equals(protocol) && operation.hasTrait(S3_UNWRAPPED_XML_OUTPUT);
     }
 
     private boolean isQuery(ShapeId protocol) {

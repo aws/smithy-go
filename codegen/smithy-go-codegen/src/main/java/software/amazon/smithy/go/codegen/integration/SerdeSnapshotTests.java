@@ -7,6 +7,7 @@ import java.util.Set;
 import software.amazon.smithy.aws.traits.protocols.AwsJson1_0Trait;
 import software.amazon.smithy.aws.traits.protocols.AwsJson1_1Trait;
 import software.amazon.smithy.aws.traits.protocols.RestJson1Trait;
+import software.amazon.smithy.aws.traits.protocols.RestXmlTrait;
 import software.amazon.smithy.codegen.core.SymbolProvider;
 import software.amazon.smithy.go.codegen.ChainWritable;
 import software.amazon.smithy.go.codegen.GoDelegator;
@@ -54,8 +55,10 @@ public class SerdeSnapshotTests implements GoIntegration {
                 || RestJson1Trait.ID.equals(protocol)) {
             return jsonBodyEqual();
         }
-        // restXml has the same member-ordering divergence in XML element form, and awsQuery/ec2Query bodies are
-        // form-urlencoded. Those are out of scope for now (JSON snapshots only), so they stay on a byte compare.
+        if (RestXmlTrait.ID.equals(protocol)) {
+            return xmlBodyEqual();
+        }
+        // awsQuery/ec2Query bodies are form-urlencoded and stay on a byte compare.
         return goTemplate("""
                 func serdeBodyEqual(got, expected []byte) bool {
                     return bytes.Equal(got, expected)
@@ -117,6 +120,96 @@ public class SerdeSnapshotTests implements GoIntegration {
                             return nil, false
                         }
                         return v, true
+                    }
+                    """);
+        };
+    }
+
+    // Legacy serde orders XML members case-insensitively and schema-serde orders them by member name (byte order),
+    // so equal bodies can differ in the order of differently named sibling elements. Sibling order is not
+    // semantically meaningful, but the order of same-named siblings (list items) is.
+    private Writable xmlBodyEqual() {
+        return writer -> {
+            writer.addUseImports(SmithyGoDependency.REFLECT);
+            writer.addUseImports(SmithyGoDependency.XML);
+            writer.addUseImports(SmithyGoDependency.SLICES);
+            writer.addUseImports(SmithyGoDependency.STRINGS);
+            writer.addUseImports(SmithyGoDependency.IO);
+            writer.write("""
+                    func serdeBodyEqual(got, expected []byte) bool {
+                        if len(got) == 0 || len(expected) == 0 {
+                            return bytes.Equal(got, expected)
+                        }
+                        gv, gok := serdeDecodeXML(got)
+                        ev, eok := serdeDecodeXML(expected)
+                        if !gok || !eok {
+                            return bytes.Equal(got, expected)
+                        }
+                        return reflect.DeepEqual(gv, ev)
+                    }
+
+                    type serdeXMLNode struct {
+                        Name     xml.Name
+                        Attrs    []xml.Attr
+                        Text     string
+                        Children []*serdeXMLNode
+                    }
+
+                    // serdeDecodeXML decodes a body into a tree whose children are sorted by element name. The sort
+                    // is stable, so items of the same list keep their relative order.
+                    func serdeDecodeXML(b []byte) (*serdeXMLNode, bool) {
+                        d := xml.NewDecoder(bytes.NewReader(b))
+                        root := &serdeXMLNode{}
+                        stack := []*serdeXMLNode{root}
+                        for {
+                            tok, err := d.Token()
+                            if err == io.EOF {
+                                break
+                            }
+                            if err != nil {
+                                return nil, false
+                            }
+
+                            top := stack[len(stack)-1]
+                            switch t := tok.(type) {
+                            case xml.StartElement:
+                                n := &serdeXMLNode{Name: t.Name, Attrs: slices.Clone(t.Attr)}
+                                slices.SortFunc(n.Attrs, func(a, b xml.Attr) int {
+                                    return serdeCompareXMLName(a.Name, b.Name)
+                                })
+                                top.Children = append(top.Children, n)
+                                stack = append(stack, n)
+                            case xml.EndElement:
+                                stack = stack[:len(stack)-1]
+                            case xml.CharData:
+                                top.Text += string(t)
+                            }
+                        }
+                        if len(stack) != 1 {
+                            return nil, false
+                        }
+
+                        serdeNormalizeXML(root)
+                        return root, true
+                    }
+
+                    func serdeNormalizeXML(n *serdeXMLNode) {
+                        if len(n.Children) > 0 {
+                            n.Text = ""
+                        }
+                        slices.SortStableFunc(n.Children, func(a, b *serdeXMLNode) int {
+                            return serdeCompareXMLName(a.Name, b.Name)
+                        })
+                        for _, c := range n.Children {
+                            serdeNormalizeXML(c)
+                        }
+                    }
+
+                    func serdeCompareXMLName(a, b xml.Name) int {
+                        if c := strings.Compare(a.Space, b.Space); c != 0 {
+                            return c
+                        }
+                        return strings.Compare(a.Local, b.Local)
                     }
                     """);
         };
