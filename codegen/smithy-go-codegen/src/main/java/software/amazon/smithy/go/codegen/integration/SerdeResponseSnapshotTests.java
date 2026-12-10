@@ -104,7 +104,10 @@ public class SerdeResponseSnapshotTests implements GoIntegration {
                 writer.addImport(settings.getModuleName() + "/schemas", "schemas");
                 var unwrapped = sortedOperations(model, service, EventStreamIndex.of(model)).stream()
                         .anyMatch(op -> hasUnwrappedXmlOutput(op, settings.getProtocol()));
-                writer.write(updateCommonSource(settings.getProtocol(), unwrapped));
+                var noErrorWrapping = service.getTrait(RestXmlTrait.class)
+                        .map(RestXmlTrait::isNoErrorWrapping)
+                        .orElse(false);
+                writer.write(updateCommonSource(settings.getProtocol(), unwrapped, noErrorWrapping));
                 writer.write(updaters(model, service, symbolProvider, generator, serviceSchemaRef, protoNew,
                         settings.getProtocol()));
             });
@@ -250,7 +253,10 @@ public class SerdeResponseSnapshotTests implements GoIntegration {
 
     // updateCommonSource emits helpers used only by the (schema-serde-gated) Update tests: fixture directory creation
     // and the fixture writer. serdeRespSSPath / serdeRespSSPrefix live in the always-generated Check file.
-    private Writable updateCommonSource(ShapeId protocol, boolean unwrappedXmlOutput) {
+    private Writable updateCommonSource(ShapeId protocol, boolean unwrappedXmlOutput, boolean noErrorWrapping) {
+        var errorEnvelope = noErrorWrapping
+                ? "\"<Error><Code>\" + code + \"</Code>\" + inner + \"</Error>\""
+                : "\"<ErrorResponse><Error><Code>\" + code + \"</Code>\" + inner + \"</Error></ErrorResponse>\"";
         return writer -> {
             writer.addUseImports(SmithyGoDependency.TESTING);
             writer.addUseImports(SmithyGoDependency.SMITHY_CBOR);
@@ -378,9 +384,9 @@ public class SerdeResponseSnapshotTests implements GoIntegration {
                                 inner = s[start+1 : end]
                             }
                         }
-                        return []byte("<ErrorResponse><Error><Code>" + code + "</Code>" + inner + "</Error></ErrorResponse>")
+                        return []byte(ERROR_ENVELOPE)
                     }
-                    """);
+                    """.replace("ERROR_ENVELOPE", errorEnvelope));
             if (isQuery(protocol)) {
                 writer.addUseImports(SmithyGoDependency.SMITHY);
                 writer.addUseImports(SmithyGoDependency.SMITHY_TRAITS);
