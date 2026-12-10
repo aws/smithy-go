@@ -1,0 +1,8 @@
+{
+    "id": "407f34cf-6dcc-4985-9604-8eaec48e3399",
+    "type": "bugfix",
+    "description": "Apply a shape deserializer override registered by a client plugin when deserializing a structure member under schema serde, such as S3's lenient parsing of the Expires header.",
+    "modules": [
+        "."
+    ]
+}
