@@ -151,10 +151,10 @@ func (p *Protocol) deserializeError(types *smithy.TypeRegistry, resp *smithyhttp
 	// ec2query does not support @awsQueryError so this is a straight lookup
 	perr, ok := types.DeserializableError(errorCode)
 	if !ok {
-		return &smithy.GenericAPIError{
+		return internalxml.WithRequestID(&smithy.GenericAPIError{
 			Code:    errorCode,
 			Message: errorMessage,
-		}
+		}, payload)
 	}
 
 	if len(errorBody) > 0 {
@@ -164,5 +164,5 @@ func (p *Protocol) deserializeError(types *smithy.TypeRegistry, resp *smithyhttp
 		}
 	}
 
-	return perr
+	return internalxml.WithRequestID(perr, payload)
 }
