@@ -1,6 +1,12 @@
 package software.amazon.smithy.go.codegen.serde2;
 
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.WeakHashMap;
 import software.amazon.smithy.codegen.core.Symbol;
 import software.amazon.smithy.go.codegen.GoCodegenContext;
 import software.amazon.smithy.go.codegen.GoWriter;
@@ -9,15 +15,21 @@ import software.amazon.smithy.go.codegen.SchemaGenerator;
 import software.amazon.smithy.go.codegen.SmithyGoDependency;
 import software.amazon.smithy.go.codegen.UnsupportedShapeException;
 import software.amazon.smithy.go.codegen.Writable;
+import software.amazon.smithy.go.codegen.integration.GoIntegration;
 import software.amazon.smithy.go.codegen.knowledge.GoPointableIndex;
 import software.amazon.smithy.go.codegen.util.ShapeUtil;
 import software.amazon.smithy.model.loader.Prelude;
 import software.amazon.smithy.model.shapes.MemberShape;
 import software.amazon.smithy.model.shapes.Shape;
+import software.amazon.smithy.model.shapes.ShapeId;
 import software.amazon.smithy.model.shapes.StructureShape;
 import software.amazon.smithy.model.traits.StreamingTrait;
 
 public class StructureDeserializer implements Writable {
+    // building the plugins of every integration is expensive, so resolve the overrides once per service
+    private static final Map<List<GoIntegration>, Map<ShapeId, Symbol>> DESERIALIZER_OVERRIDES =
+            Collections.synchronizedMap(new WeakHashMap<>());
+
     private final GoCodegenContext ctx;
     private final StructureShape shape;
     private final Symbol receiver;
@@ -66,8 +78,36 @@ public class StructureDeserializer implements Writable {
         });
     }
 
+    private Optional<Symbol> shapeDeserializerOverride(Shape target) {
+        var overrides = DESERIALIZER_OVERRIDES.computeIfAbsent(ctx.integrations(), integrations -> {
+            var result = new HashMap<ShapeId, Symbol>();
+            integrations.stream()
+                    .flatMap(it -> it.getClientPlugins(ctx.model(), ctx.service()).stream())
+                    .forEach(it -> result.putAll(it.getShapeDeserializers()));
+            return result;
+        });
+
+        return Optional.ofNullable(overrides.get(target.getId()));
+    }
+
     private void renderMember(GoWriter writer, MemberShape member, Shape target, String ident) {
         var schemaName = SchemaGenerator.getMemberSchemaRef(shape, member, ctx.service());
+        var override = shapeDeserializerOverride(target);
+        if (override.isPresent()) {
+            writer.write("""
+                    var sv string
+                    if err := d.ReadString($1L, &sv); err != nil {
+                        return err
+                    }
+                    ov, err := $2T(sv)
+                    if err != nil {
+                        return err
+                    }
+                    $3L = ov
+                    return nil""", schemaName, override.get(), ident);
+            return;
+        }
+
         var isNillable = nilIndex.isNillable(member);
         switch (target.getType()) {
             case BYTE ->

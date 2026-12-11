@@ -1,0 +1,8 @@
+{
+    "id": "f3f3543d-4f4f-454e-83a6-0a98dc4045f5",
+    "type": "bugfix",
+    "description": "Report the request ID from an XML error response body, through ServiceRequestID() on the returned error, for the restXml, awsQuery and ec2Query protocols under schema serde.",
+    "modules": [
+        "."
+    ]
+}
