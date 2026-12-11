@@ -1,8 +1,0 @@
-{
-    "id": "407f34cf-6dcc-4985-9604-8eaec48e3399",
-    "type": "bugfix",
-    "description": "Generated schema serde structure deserializers now call the custom deserializer function that a codegen integration registers for a shape (RuntimeClientPlugin.addShapeDeserializer). The AWS SDK for Go v2 uses this for the S3 Expires header, so a value that isn't an HTTP date no longer fails the response.",
-    "modules": [
-        "."
-    ]
-}

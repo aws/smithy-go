@@ -1,8 +1,0 @@
-{
-    "id": "a3a79b41-8b7e-48d7-9ba2-a962beae7c50",
-    "type": "bugfix",
-    "description": "Fix REST protocol request serialization dropping any path, raw path or query already set on the request URL, such as an S3 bucket added to the path by a custom endpoint resolver, instead of joining the operation URI onto it.",
-    "modules": [
-        "."
-    ]
-}

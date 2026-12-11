@@ -1,8 +1,0 @@
-{
-    "id": "8f54c4f2-8d3d-41eb-8657-210820db2260",
-    "type": "bugfix",
-    "description": "Fix restXml schema serialization of a union bound to @httpPayload, which wrote an element with an empty name.",
-    "modules": [
-        "."
-    ]
-}

@@ -1,9 +1,0 @@
-{
-    "id": "0b5089ea-0723-4d0a-a1ed-7b8f3907c59f",
-    "type": "feature",
-    "description": "Add the auth.IdentityInvalidator interface, which an IdentityResolver may implement to be notified when a request signed with the identity it produced fails, so it can stop vending that identity. Generated GetIdentity middleware now invokes it on a failed request.",
-    "collapse": false,
-    "modules": [
-        "."
-    ]
-}

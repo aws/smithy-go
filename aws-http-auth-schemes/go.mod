@@ -3,7 +3,7 @@ module github.com/aws/smithy-go/aws-http-auth-schemes
 go 1.24
 
 require (
-	github.com/aws/smithy-go v1.29.0
+	github.com/aws/smithy-go v1.30.0
 	github.com/aws/smithy-go/aws-http-auth v1.2.2
 )
 
