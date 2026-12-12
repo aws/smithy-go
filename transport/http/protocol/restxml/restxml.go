@@ -99,7 +99,11 @@ func (p *Protocol) SerializeRequest(
 	in smithy.Serializable,
 	req *smithyhttp.Request,
 ) error {
-	serializer, err := internalhttpbinding.NewShapeSerializer(op.Schema, req, p.newSerializer())
+	// legacy restXml clients, and the services, expect no body at all when an
+	// optional structure payload (S3 CreateBucket's CreateBucketConfiguration
+	// for example) is unset
+	serializer, err := internalhttpbinding.NewShapeSerializer(op.Schema, req, p.newSerializer(),
+		func(o *internalhttpbinding.ShapeSerializerOptions) { o.OmitEmptyStructPayload = true })
 	if err != nil {
 		return err
 	}

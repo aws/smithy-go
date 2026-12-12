@@ -1,0 +1,8 @@
+{
+    "id": "c05d6fb9-d4d6-432c-884b-0daeccbb87c8",
+    "type": "bugfix",
+    "description": "Errors from the restXml, awsQuery and ec2Query protocols now also report the S3 host ID found in the XML error body (the <HostId> element) through a ServiceHostID() method, alongside ServiceRequestID(). The AWS SDK for Go v2 uses it when the response has no host ID header.",
+    "modules": [
+        "."
+    ]
+}

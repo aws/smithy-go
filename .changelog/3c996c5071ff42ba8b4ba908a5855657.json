@@ -1,0 +1,8 @@
+{
+    "id": "3c996c50-71ff-42ba-8b4b-a908a5855657",
+    "type": "bugfix",
+    "description": "Fix restXml schema serialization sending the JSON body \"{}\" when an optional @httpPayload structure is unset, such as S3 CreateBucket without a CreateBucketConfiguration. No body is sent, as before schema serde.",
+    "modules": [
+        "."
+    ]
+}
