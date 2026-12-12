@@ -25,13 +25,15 @@ type safeWriteToReadCloser struct {
 	*safeReadCloser
 }
 
-// WriteTo implements the io.WriteTo interface.
+// WriteTo implements the io.WriterTo interface. After Close it writes nothing
+// and returns a nil error: io.WriterTo has no end-of-stream error, and io.Copy
+// returns whatever WriteTo returns, so io.EOF would surface as a failure.
 func (r *safeWriteToReadCloser) WriteTo(w io.Writer) (int64, error) {
 	r.safeReadCloser.mtx.Lock()
 	defer r.safeReadCloser.mtx.Unlock()
 
 	if r.safeReadCloser.closed {
-		return 0, io.EOF
+		return 0, nil
 	}
 
 	return r.safeReadCloser.readCloser.(io.WriterTo).WriteTo(w)
