@@ -233,6 +233,10 @@ func TestDecode_InvalidList(t *testing.T) {
 			[]byte{4<<5 | 1},
 			"unexpected end of payload",
 		},
+		"[] / length overflows int": {
+			[]byte{4<<5 | 27, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff},
+			"unexpected end of payload",
+		},
 		"[] / invalid item": {
 			[]byte{4<<5 | 1, 0<<5 | 24},
 			"arg len 1 greater than remaining buf len",
@@ -265,6 +269,10 @@ func TestDecode_InvalidMap(t *testing.T) {
 	}{
 		"{} / eof after head": {
 			[]byte{5<<5 | 1},
+			"unexpected end of payload",
+		},
+		"{} / length overflows int": {
+			[]byte{5<<5 | 27, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff},
 			"unexpected end of payload",
 		},
 		"{} / non-string key": {

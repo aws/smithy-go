@@ -1,0 +1,8 @@
+{
+    "id": "802540f3-1ed5-4f3e-9830-7494d39a0532",
+    "type": "bugfix",
+    "description": "Reject CBOR arrays and maps whose declared length does not fit in an int instead of decoding them as empty.",
+    "modules": [
+        "."
+    ]
+}

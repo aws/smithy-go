@@ -120,7 +120,7 @@ func decodeList(p []byte, depth int) (List, int, error) {
 	p = p[off:]
 
 	l := List{}
-	for i := 0; i < int(alen); i++ {
+	for i := uint64(0); i < alen; i++ {
 		item, n, err := decode(p, depth+1)
 		if err != nil {
 			return nil, 0, fmt.Errorf("decode item: %w", err)
@@ -172,7 +172,7 @@ func decodeMap(p []byte, depth int) (Map, int, error) {
 	p = p[off:]
 
 	mp := Map{}
-	for i := 0; i < int(maplen); i++ {
+	for i := uint64(0); i < maplen; i++ {
 		if len(p) == 0 {
 			return nil, 0, fmt.Errorf("unexpected end of payload")
 		}
