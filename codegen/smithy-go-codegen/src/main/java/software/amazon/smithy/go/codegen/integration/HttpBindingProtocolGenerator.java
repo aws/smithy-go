@@ -1334,7 +1334,7 @@ public abstract class HttpBindingProtocolGenerator implements ProtocolGenerator 
                             "Incorrect conversion from string to BigInteger type"
                     );
                 });
-                return "*bi";
+                return "bi";
             case BIG_DECIMAL:
                 writer.addUseImports(SmithyGoDependency.BIG);
                 writer.write("f := big.NewFloat(0)");
@@ -1345,7 +1345,7 @@ public abstract class HttpBindingProtocolGenerator implements ProtocolGenerator 
                             "Incorrect conversion from string to BigDecimal type"
                     );
                 });
-                return "*bd";
+                return "bd";
             case BLOB:
                 writer.addUseImports(SmithyGoDependency.BASE64);
                 writer.write("b, err := base64.StdEncoding.DecodeString($L)", operand);

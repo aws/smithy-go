@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"math/big"
 	"reflect"
 
+	"github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/document"
 	"github.com/aws/smithy-go/middleware"
 )
@@ -49,6 +51,31 @@ func deepEqual(expect, actual reflect.Value, path string) error {
 			return fmt.Errorf("%s: %w", path, err)
 		}
 		return nil
+	}
+	if e, a, ok := asBigInts(ei, ai); ok {
+		switch {
+		case e == nil && a == nil:
+			return nil
+		case e == nil || a == nil:
+			return fmt.Errorf("%s: %s != %s", path, fmtNilPtr(e == nil), fmtNilPtr(a == nil))
+		case e.Cmp(a) != 0:
+			return fmt.Errorf("%s: big.Int(%s) != big.Int(%s)", path, e, a)
+		default:
+			return nil
+		}
+	}
+
+	if e, a, ok := asBigDecimals(ei, ai); ok {
+		switch {
+		case e == nil && a == nil:
+			return nil
+		case e == nil || a == nil:
+			return fmt.Errorf("%s: %s != %s", path, fmtNilPtr(e == nil), fmtNilPtr(a == nil))
+		case !equalDecimals(*e, *a):
+			return fmt.Errorf("%s: bigDecimal(%sE%d) != bigDecimal(%sE%d)", path, e.Mantissa, e.Exp, a.Mantissa, a.Exp)
+		default:
+			return nil
+		}
 	}
 
 	switch expect.Kind() {
@@ -160,6 +187,56 @@ func asReaders(i, j interface{}) (ii, jj io.Reader, ok bool) {
 	return ii, jj, iok || jok
 }
 
+// asBigInts recognizes *big.Int specifically because it holds its magnitude in
+// unexported fields (neg, abs). Falling through to the generic struct-field
+// comparison would silently skip both, since CanInterface() is false for
+// unexported fields obtained this way -- meaning any two non-nil *big.Int
+// values would compare as equal regardless of their actual numeric value.
+func asBigInts(i, j interface{}) (ii, jj *big.Int, ok bool) {
+	ii, iok := i.(*big.Int)
+	jj, jok := j.(*big.Int)
+	return ii, jj, iok || jok
+}
+
+// asBigDecimals is like asBigInts, for the same reason: the comparison has to
+// be done on the values, not their fields.
+func asBigDecimals(i, j interface{}) (ii, jj *smithy.BigDecimal, ok bool) {
+	ii, iok := i.(*smithy.BigDecimal)
+	jj, jok := j.(*smithy.BigDecimal)
+	return ii, jj, iok || jok
+}
+
+// equalDecimals reports whether two decimals denote the same number. Scale is
+// ignored, so 1.50 equals 1.5: a literal in a test model carries no trailing
+// zeros, since the model parser reads it as a double.
+func equalDecimals(a, b smithy.BigDecimal) bool {
+	if a.Mantissa == nil || b.Mantissa == nil {
+		return a.Mantissa == nil && b.Mantissa == nil
+	}
+
+	am, ae := stripTrailingZeros(a)
+	bm, be := stripTrailingZeros(b)
+	return ae == be && am.Cmp(bm) == 0
+}
+
+func stripTrailingZeros(d smithy.BigDecimal) (*big.Int, int64) {
+	m := new(big.Int).Set(d.Mantissa)
+	if m.Sign() == 0 {
+		return m, 0
+	}
+
+	ten := big.NewInt(10)
+	exp := d.Exp
+	for exp < math.MaxInt64 {
+		q, r := new(big.Int).QuoRem(m, ten, new(big.Int))
+		if r.Sign() != 0 {
+			break
+		}
+		m, exp = q, exp+1
+	}
+	return m, exp
+}
+
 func deref(v reflect.Value) reflect.Value {
 	switch v.Kind() {
 	case reflect.Interface, reflect.Ptr:
@@ -224,6 +301,13 @@ func CompareReaders(expect, actual io.Reader) error {
 
 func fmtNil(k reflect.Kind) string {
 	if k == reflect.Invalid {
+		return "nil"
+	}
+	return "non-nil"
+}
+
+func fmtNilPtr(isNil bool) string {
+	if isNil {
 		return "nil"
 	}
 	return "non-nil"

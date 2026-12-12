@@ -48,8 +48,7 @@ public class MapDeserializer implements Writable {
                         if isNil, err := d.ReadNil(s.MapValue()); err != nil {
                             return err
                         } else if isNil {
-                            var zero $elemSymbol:P
-                            (*v)[k] = zero
+                            $nilElement:W
                             return nil
                         }
 
@@ -72,7 +71,7 @@ public class MapDeserializer implements Writable {
                     case DOCUMENT -> SmithyGoDependency.SMITHY_DOCUMENT.valueSymbol("Value");
                     default -> ctx.symbolProvider().toSymbol(value);
                 },
-                "elemSymbol", SymbolUtils.getReference(ctx.symbolProvider().toSymbol(shape)),
+                "nilElement", renderDenseNilElement(),
                 "zeroValue", renderZeroValue(),
                 "deserializeValue", renderDeserializeValue(),
                 "cast", renderDenseCast()
@@ -119,6 +118,18 @@ public class MapDeserializer implements Writable {
         ));
     }
 
+    // a null value in a dense map is its zero value, which for the big number
+    // types is an allocated zero rather than a nil pointer
+    private Writable renderDenseNilElement() {
+        return switch (value.getType()) {
+            case BIG_INTEGER -> goTemplate("(*v)[k] = new($T)", SmithyGoDependency.BIG.valueSymbol("Int"));
+            case BIG_DECIMAL -> goTemplate("(*v)[k] = &$T{Mantissa: new($T)}",
+                    SmithyGoDependency.SMITHY.valueSymbol("BigDecimal"), SmithyGoDependency.BIG.valueSymbol("Int"));
+            default -> goTemplate("var zero $P\n(*v)[k] = zero",
+                    SymbolUtils.getReference(ctx.symbolProvider().toSymbol(shape)));
+        };
+    }
+
     private Writable renderZeroValue() {
         return switch (value.getType()) {
             case STRUCTURE ->
@@ -139,8 +150,8 @@ public class MapDeserializer implements Writable {
                     }()""", ctx.symbolProvider().toSymbol(value))
                     : goTemplate("&vv");
 
-            // don't need the address-of
-            case BLOB, LIST, SET, MAP, UNION ->
+            // don't need the address-of: these are all nil-able value types
+            case BLOB, LIST, SET, MAP, UNION, BIG_INTEGER, BIG_DECIMAL ->
                     goTemplate("vv");
 
             case DOCUMENT -> renderDocumentCast();
@@ -206,8 +217,10 @@ public class MapDeserializer implements Writable {
             case DOCUMENT ->
                     goTemplate("d.ReadDocument(s.MapValue(), &vv)");
 
-            case BIG_INTEGER, BIG_DECIMAL ->
-                    throw new CodegenException("big integer / big decimal unsupported");
+            case BIG_INTEGER ->
+                    goTemplate("d.ReadBigInt(s.MapValue(), &vv)");
+            case BIG_DECIMAL ->
+                    goTemplate("d.ReadBigDecimal(s.MapValue(), &vv)");
             case MEMBER, OPERATION, RESOURCE, SERVICE ->
                     throw new CodegenException("invalid shape type " + value.getType());
         };

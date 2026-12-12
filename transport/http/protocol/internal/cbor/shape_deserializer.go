@@ -771,12 +771,191 @@ func GetProtocolErrorInfo(p []byte) (typ, message string, err error) {
 	return typ, message, nil
 }
 
-// ReadBigInt is unimplemented and will return an error.
-func (d *ShapeDeserializer) ReadBigInt(_ *smithy.Schema, _ *big.Int) error {
-	return fmt.Errorf("unimplemented")
+// ReadBigInt implements [smithy.ShapeDeserializer].
+//
+// A bigInteger arrives as an RFC 8949 bignum (tag 2 or tag 3). A plain CBOR
+// integer is also accepted, since every such value is a valid bigInteger and a
+// peer is free to encode small values compactly.
+func (d *ShapeDeserializer) ReadBigInt(s *smithy.Schema, v **big.Int) error {
+	if isNil, err := d.ReadNil(s); isNil || err != nil {
+		return err
+	}
+	n, err := d.readBigInt()
+	if err != nil {
+		return err
+	}
+	*v = n
+	return nil
 }
 
-// ReadBigFloat is unimplemented and will return an error.
-func (d *ShapeDeserializer) ReadBigFloat(_ *smithy.Schema, _ *big.Float) error {
-	return fmt.Errorf("unimplemented")
+func (d *ShapeDeserializer) readBigInt() (*big.Int, error) {
+	if d.eof() {
+		return nil, errUnexpectedEOF
+	}
+
+	major := d.peekMajor()
+	if major == majorTypeUint || major == majorTypeNegInt {
+		arg, err := d.readArg()
+		if err != nil {
+			return nil, err
+		}
+
+		n := new(big.Int).SetUint64(arg)
+		if major == majorTypeNegInt {
+			n.Neg(n)
+			n.Sub(n, bigOne)
+		}
+		return n, nil
+	}
+
+	if major != majorTypeTag {
+		return nil, fmt.Errorf("expected bignum or integer, got major type %d", major)
+	}
+
+	tag, err := d.readArg()
+	if err != nil {
+		return nil, err
+	}
+	if tag != tagUnsignedBignum && tag != tagNegBignum {
+		return nil, fmt.Errorf("expected bignum tag 2 or 3, got tag %d", tag)
+	}
+
+	b, err := d.readByteString()
+	if err != nil {
+		return nil, fmt.Errorf("bignum magnitude: %w", err)
+	}
+	n := new(big.Int).SetBytes(b)
+
+	if tag == tagNegBignum {
+		// tag 3 encodes -1 - n
+		n.Neg(n)
+		n.Sub(n, bigOne)
+	}
+	return n, nil
+}
+
+// readByteString reads a byte string of definite or indefinite length. For a
+// definite length the result aliases the payload.
+func (d *ShapeDeserializer) readByteString() ([]byte, error) {
+	if d.eof() {
+		return nil, errUnexpectedEOF
+	}
+	if d.peekMajor() != majorTypeSlice {
+		return nil, fmt.Errorf("expected byte string, got major type %d", d.peekMajor())
+	}
+
+	if d.peekMinor() != minorIndefinite {
+		n, err := d.readArg()
+		if err != nil {
+			return nil, err
+		}
+		return d.take(n)
+	}
+
+	d.off++
+	b := []byte{}
+	for {
+		if d.eof() {
+			return nil, errUnexpectedEOF
+		}
+		if d.p[d.off] == 0xff {
+			d.off++
+			return b, nil
+		}
+		if d.peekMajor() != majorTypeSlice || d.peekMinor() == minorIndefinite {
+			return nil, fmt.Errorf("expected definite length byte string chunk")
+		}
+
+		chunk, err := d.readByteString()
+		if err != nil {
+			return nil, err
+		}
+		b = append(b, chunk...)
+	}
+}
+
+// ReadBigDecimal implements [smithy.ShapeDeserializer].
+//
+// A bigDecimal arrives as an RFC 8949 tag 4 decimal fraction. A bignum or plain
+// integer is also accepted, since those denote decimals with a zero exponent.
+//
+// [smithy.BigDecimal] already holds a mantissa and exponent, so this is a
+// direct decode with no text conversion.
+func (d *ShapeDeserializer) ReadBigDecimal(s *smithy.Schema, v **smithy.BigDecimal) error {
+	if isNil, err := d.ReadNil(s); isNil || err != nil {
+		return err
+	}
+	if d.eof() {
+		return errUnexpectedEOF
+	}
+
+	// Anything that isn't a tag 4 is an integral value; read it as one.
+	if !d.atDecimalFraction() {
+		n, err := d.readBigInt()
+		if err != nil {
+			return err
+		}
+		*v = &smithy.BigDecimal{Mantissa: n, Exp: 0}
+		return nil
+	}
+
+	if _, err := d.readArg(); err != nil { // consume tag 4
+		return err
+	}
+
+	if d.eof() {
+		return errUnexpectedEOF
+	}
+	if d.peekMajor() != majorTypeList {
+		return fmt.Errorf("expected array in decimal fraction, got major type %d", d.peekMajor())
+	}
+	indefinite := d.peekMinor() == minorIndefinite
+	if indefinite {
+		d.off++
+	} else {
+		n, err := d.readArg()
+		if err != nil {
+			return err
+		}
+		if n != 2 {
+			return fmt.Errorf("decimal fraction must have 2 elements, got %d", n)
+		}
+	}
+
+	exponent, err := d.readInt64()
+	if err != nil {
+		return fmt.Errorf("decimal fraction exponent: %w", err)
+	}
+
+	mantissa, err := d.readBigInt()
+	if err != nil {
+		return fmt.Errorf("decimal fraction mantissa: %w", err)
+	}
+
+	if indefinite {
+		if d.eof() {
+			return errUnexpectedEOF
+		}
+		if d.p[d.off] != 0xff {
+			return fmt.Errorf("decimal fraction must have 2 elements")
+		}
+		d.off++
+	}
+
+	*v = &smithy.BigDecimal{Mantissa: mantissa, Exp: exponent}
+	return nil
+}
+
+// atDecimalFraction reports whether the next value is a tag 4, without
+// consuming anything. Tag 4 may be encoded in the initial byte or, less
+// compactly, with a one-byte argument.
+func (d *ShapeDeserializer) atDecimalFraction() bool {
+	if d.eof() || d.peekMajor() != majorTypeTag {
+		return false
+	}
+
+	off := d.off
+	tag, err := d.readArg()
+	d.off = off
+	return err == nil && tag == tagDecimalFraction
 }
