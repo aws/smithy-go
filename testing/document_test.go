@@ -207,10 +207,24 @@ func TestEqualXMLUtil(t *testing.T) {
 			actualXML:   `<Root xmlns:ab="https://example.com" xmlns:un="https://example2.com" attr="test" attr2="test2"><list>mem1</list><ab:list>mem2</ab:list><map><k>abc</k><v><nested><enorm>abc</enorm></nested></v><k>xyz</k><v><nested><alpha><x>gamma</x></alpha></nested></v></map></Root>`,
 			expectErr:   "XML mismatch",
 		},
-		"MalformedXML": {
-			expectedXML: `<Root><fmap><key>a</key><key2>a2</key2><value>v</value></fmap><fmap><key>b</key><key2>b2</key2><value>w</value></fmap></Root>`,
-			actualXML:   `<Root><fmap><key>a</key><key2>a2</key2><value>v</value></fmap><fmap><key>b</key><key2>b2</key2><value>w</value></fmap></Root>`,
-			expectErr:   "malformed xml",
+		"RepeatedElementsWithMoreThanTwoChildren": {
+			expectedXML: `<Root><item><a>1</a><b>2</b><c>3</c></item><item><a>4</a><b>5</b><c>6</c></item></Root>`,
+			actualXML:   `<Root><item><a>1</a><b>2</b><c>3</c></item><item><a>4</a><b>5</b><c>6</c></item></Root>`,
+		},
+		"RepeatedElementsWithMoreThanTwoChildrenWithDiff": {
+			expectedXML: `<Root><item><a>1</a><b>2</b><c>3</c></item><item><a>4</a><b>5</b><c>6</c></item></Root>`,
+			actualXML:   `<Root><item><a>1</a><b>2</b><c>3</c></item><item><a>4</a><b>5</b><c>7</c></item></Root>`,
+			expectErr:   "XML mismatch",
+		},
+		"ListOfMapsSecondEntryDiff": {
+			expectedXML: `<Root><l><member><entry><key>a</key><value>1</value></entry><entry><key>b</key><value>2</value></entry></member></l></Root>`,
+			actualXML:   `<Root><l><member><entry><key>a</key><value>1</value></entry><entry><key>c</key><value>3</value></entry></member></l></Root>`,
+			expectErr:   "XML mismatch",
+		},
+		"ListOfListsSecondMemberDiff": {
+			expectedXML: `<Root><l><member><member>a</member><member>b</member></member><member><member>c</member><member>d</member></member></l></Root>`,
+			actualXML:   `<Root><l><member><member>a</member><member>b</member></member><member><member>c</member><member>e</member></member></l></Root>`,
+			expectErr:   "XML mismatch",
 		},
 	}
 

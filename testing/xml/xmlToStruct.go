@@ -1,6 +1,7 @@
 package xml
 
 import (
+	"bytes"
 	"encoding/xml"
 	"fmt"
 	"io"
@@ -173,12 +174,9 @@ func StructToXML(e *xml.Encoder, node *XMLNode, sorted bool) error {
 		sort.Strings(sortedNames)
 
 		for _, k := range sortedNames {
-			// we should sort the []*xml.Node for each key if len >1
 			flattenedNodes := node.Children[k]
-			// Meaning this has multiple nodes
 			if len(flattenedNodes) > 1 {
-				// sort flattened nodes
-				flattenedNodes, err = sortFlattenedNodes(flattenedNodes)
+				flattenedNodes, err = sortSiblings(flattenedNodes)
 				if err != nil {
 					return err
 				}
@@ -206,148 +204,21 @@ func StructToXML(e *xml.Encoder, node *XMLNode, sorted bool) error {
 	return e.Flush()
 }
 
-// sortFlattenedNodes sorts nodes with nodes having same element tag
-// but overall different values. The function will return list of pointer to
-// XMLNode and an error.
-//
-// Overall sort order is followed is:
-// Nodes with concrete value (no nested node as value) are given precedence
-// and are added to list after sorting them
-//
-// Next nested nodes within a flattened list are given precedence.
-//
-// Next nodes within a flattened map are sorted based on either key or value
-// which ever has lower value and then added to the global sorted list.
-// If value was initially chosen, but has nested nodes; key will be chosen as comparable
-// as it is unique and will always have concrete data ie. string.
-func sortFlattenedNodes(nodes []*XMLNode) ([]*XMLNode, error) {
-	var sortedNodes []*XMLNode
-
-	// concreteNodeMap stores concrete value associated with a list of nodes
-	// This is possible in case multiple members of a flatList has same values.
-	concreteNodeMap := make(map[string][]*XMLNode, 0)
-
-	// flatListNodeMap stores flat list or wrapped list members associated with a list of nodes
-	// This will have only flattened list with members that are Nodes and not concrete values.
-	flatListNodeMap := make(map[string][]*XMLNode, 0)
-
-	// flatMapNodeMap stores flat map or map entry members associated with a list of nodes
-	// This will have only flattened map concrete value members. It is possible to limit this
-	// to concrete value as map key is expected to be concrete.
-	flatMapNodeMap := make(map[string][]*XMLNode, 0)
-
-	// nodes with concrete value are prioritized and appended based on sorting order
-	sortedNodesWithConcreteValue := []string{}
-
-	// list with nested nodes are second in priority and appended based on sorting order
-	sortedNodesWithListValue := []string{}
-
-	// map are last in priority and appended based on sorting order
-	sortedNodesWithMapValue := []string{}
-
-	for _, node := range nodes {
-		// node has no children element, then we consider it as having concrete value
-		if len(node.Children) == 0 {
-			sortedNodesWithConcreteValue = append(sortedNodesWithConcreteValue, node.Text)
-			if v, ok := concreteNodeMap[node.Text]; ok {
-				concreteNodeMap[node.Text] = append(v, node)
-			} else {
-				concreteNodeMap[node.Text] = []*XMLNode{node}
-			}
+// sortSiblings orders elements that share a name by their own sorted
+// serialization, so documents whose repeated elements (list members, map
+// entries) differ only in order compare equal, and every element and its
+// content take part in the comparison.
+func sortSiblings(nodes []*XMLNode) ([]*XMLNode, error) {
+	keys := make(map[*XMLNode]string, len(nodes))
+	for _, n := range nodes {
+		var buf bytes.Buffer
+		if err := StructToXML(xml.NewEncoder(&buf), n, true); err != nil {
+			return nil, err
 		}
-
-		// if node has a single child, then it is a flattened list node
-		if len(node.Children) == 1 {
-			for _, nestedNodes := range node.Children {
-				nestedNodeName := nestedNodes[0].Name.Local
-
-				// append to sorted node name for list value
-				sortedNodesWithListValue = append(sortedNodesWithListValue, nestedNodeName)
-
-				if v, ok := flatListNodeMap[nestedNodeName]; ok {
-					flatListNodeMap[nestedNodeName] = append(v, nestedNodes[0])
-				} else {
-					flatListNodeMap[nestedNodeName] = []*XMLNode{nestedNodes[0]}
-				}
-			}
-		}
-
-		// if node has two children, then it is a flattened map node
-		if len(node.Children) == 2 {
-			nestedPair := []*XMLNode{}
-			for _, k := range node.Children {
-				nestedPair = append(nestedPair, k[0])
-			}
-
-			comparableValues := []string{nestedPair[0].Name.Local, nestedPair[1].Name.Local}
-			sort.Strings(comparableValues)
-
-			comparableValue := comparableValues[0]
-			for _, nestedNode := range nestedPair {
-				if comparableValue == nestedNode.Name.Local && len(nestedNode.Children) != 0 {
-					// if value was selected and is nested node, skip it and use key instead
-					comparableValue = comparableValues[1]
-					continue
-				}
-
-				// now we are certain there is no nested node
-				if comparableValue == nestedNode.Name.Local {
-					// get chardata for comparison
-					comparableValue = nestedNode.Text
-					sortedNodesWithMapValue = append(sortedNodesWithMapValue, comparableValue)
-
-					if v, ok := flatMapNodeMap[comparableValue]; ok {
-						flatMapNodeMap[comparableValue] = append(v, node)
-					} else {
-						flatMapNodeMap[comparableValue] = []*XMLNode{node}
-					}
-					break
-				}
-			}
-		}
-
-		// we don't support multiple same name nodes in an xml doc except for in flattened maps, list.
-		if len(node.Children) > 2 {
-			return nodes, fmt.Errorf("malformed xml: multiple nodes with same key name exist, " +
-				"but are not associated with flattened maps (2 children) or list (0 or 1 child)")
-		}
+		keys[n] = buf.String()
 	}
 
-	// sort concrete value node name list and append corresponding nodes
-	// to sortedNodes
-	sort.Strings(sortedNodesWithConcreteValue)
-	for _, name := range sortedNodesWithConcreteValue {
-		for _, node := range concreteNodeMap[name] {
-			sortedNodes = append(sortedNodes, node)
-		}
-	}
-
-	// sort nested nodes with a list and append corresponding nodes
-	// to sortedNodes
-	sort.Strings(sortedNodesWithListValue)
-	for _, name := range sortedNodesWithListValue {
-		// if two nested nodes have same name, then sort them separately.
-		if len(flatListNodeMap[name]) > 1 {
-			// return nodes, fmt.Errorf("flat list node name are %s %v", flatListNodeMap[name][0].Name.Local, len(flatListNodeMap[name]))
-			nestedFlattenedList, err := sortFlattenedNodes(flatListNodeMap[name])
-			if err != nil {
-				return nodes, err
-			}
-			// append the identical but sorted nodes
-			for _, nestedNode := range nestedFlattenedList {
-				sortedNodes = append(sortedNodes, nestedNode)
-			}
-		} else {
-			// append the sorted nodes
-			sortedNodes = append(sortedNodes, flatListNodeMap[name][0])
-		}
-	}
-
-	// sorted nodes with a map and append corresponding nodes to sortedNodes
-	sort.Strings(sortedNodesWithMapValue)
-	for _, name := range sortedNodesWithMapValue {
-		sortedNodes = append(sortedNodes, flatMapNodeMap[name][0])
-	}
-
-	return sortedNodes, nil
+	sorted := append([]*XMLNode(nil), nodes...)
+	sort.SliceStable(sorted, func(i, j int) bool { return keys[sorted[i]] < keys[sorted[j]] })
+	return sorted, nil
 }
