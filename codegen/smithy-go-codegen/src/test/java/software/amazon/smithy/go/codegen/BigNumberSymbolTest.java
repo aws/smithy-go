@@ -21,7 +21,6 @@ import static org.hamcrest.Matchers.equalTo;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import software.amazon.smithy.model.Model;
-import software.amazon.smithy.model.node.Node;
 import software.amazon.smithy.model.node.ObjectNode;
 import software.amazon.smithy.model.shapes.ShapeId;
 
@@ -41,26 +40,23 @@ public class BigNumberSymbolTest {
             }
             """;
 
-    private static GoSettings settings(boolean useLegacySerde) {
+    private static GoSettings settings() {
         return GoSettings.from(ObjectNode.builder()
                 .withMember("service", "smithy.go.test#Test")
                 .withMember("module", "github.com/aws/aws-sdk-go-v2/test")
-                .withMember("useLegacySerde", Node.from(useLegacySerde))
                 .build());
     }
 
     @ParameterizedTest
     @CsvSource({
-            "false, bigInteger, *big.Int",
-            "false, bigDecimal, *smithy.BigDecimal",
-            "true, bigInteger, *big.Int",
-            "true, bigDecimal, *big.Float",
+            "bigInteger, *big.Int",
+            "bigDecimal, *smithy.BigDecimal",
     })
-    public void testBigNumberSymbols(boolean useLegacySerde, String member, String expected) {
+    public void testBigNumberSymbols(String member, String expected) {
         var model = Model.assembler()
                 .addUnparsedModel("model.smithy", MODEL)
                 .assemble().unwrap();
-        var provider = new SymbolVisitor(model, settings(useLegacySerde));
+        var provider = new SymbolVisitor(model, settings());
         var shape = model.expectShape(ShapeId.from("smithy.go.test#Members$" + member));
 
         assertThat(provider.toSymbol(shape).getName(), equalTo(expected));

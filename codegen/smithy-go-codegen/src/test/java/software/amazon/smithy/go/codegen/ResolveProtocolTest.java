@@ -49,6 +49,7 @@ public class ResolveProtocolTest {
         var pd = ProtocolDefinitionTrait.builder().build();
         return Model.builder()
                 .addShape(StructureShape.builder().id(Rpcv2CborTrait.ID).addTrait(pd).build())
+                .addShape(StructureShape.builder().id(Rpcv2JsonTrait.ID).addTrait(pd).build())
                 .addShape(StructureShape.builder().id(AwsJson1_0Trait.ID).addTrait(pd).build())
                 .addShape(StructureShape.builder().id(AwsJson1_1Trait.ID).addTrait(pd).build())
                 .addShape(StructureShape.builder().id(RestJson1Trait.ID).addTrait(pd).build())
@@ -114,33 +115,13 @@ public class ResolveProtocolTest {
     }
 
     @Test
-    public void testResolveRpcv2JsonWithSchemaSerde() {
+    public void testResolveRpcv2Json() {
         var service = buildTestService(
                 Rpcv2JsonTrait.builder().build(),
                 AwsJson1_0Trait.builder().build());
-        var protocol = resolveWithRpcv2Json(service, false);
+        var model = buildTestModel(service);
+
+        var protocol = new GoSettings().resolveServiceProtocol(ServiceIndex.of(model), service);
         assertThat(protocol, equalTo(Rpcv2JsonTrait.ID));
-    }
-
-    @Test
-    public void testResolveRpcv2JsonSkippedWithLegacySerde() {
-        var service = buildTestService(
-                Rpcv2JsonTrait.builder().build(),
-                AwsJson1_0Trait.builder().build());
-        var protocol = resolveWithRpcv2Json(service, true);
-        assertThat(protocol, equalTo(AwsJson1_0Trait.ID));
-    }
-
-    private ShapeId resolveWithRpcv2Json(ServiceShape service, boolean useLegacySerde) {
-        var pd = ProtocolDefinitionTrait.builder().build();
-        var model = buildTestModel(service).toBuilder()
-                .addShape(StructureShape.builder().id(Rpcv2JsonTrait.ID).addTrait(pd).build())
-                .build();
-        var supported = new java.util.HashSet<>(SUPPORTED_PROTOCOLS);
-        supported.add(Rpcv2JsonTrait.ID);
-
-        var settings = new GoSettings();
-        settings.setUseLegacySerde(useLegacySerde);
-        return settings.resolveServiceProtocol(ServiceIndex.of(model), service, supported);
     }
 }
