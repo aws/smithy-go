@@ -20,7 +20,7 @@
         "types/types.go",
         "validators.go"
     ],
-    "go": "1.24",
+    "go": "1.25",
     "module": "github.com/aws/smithy-go/internal/kitchensinktest/rpcv2cbor",
     "unstable": false
 }
