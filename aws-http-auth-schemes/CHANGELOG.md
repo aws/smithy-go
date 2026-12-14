@@ -1,3 +1,7 @@
+# v1.0.24 (2026-12-14)
+
+* **Dependency Update**: Updated to the latest SDK module versions
+
 # v1.0.23 (2026-12-11)
 
 * **Dependency Update**: Updated to the latest SDK module versions

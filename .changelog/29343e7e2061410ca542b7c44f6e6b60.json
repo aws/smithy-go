@@ -1,8 +1,0 @@
-{
-    "id": "29343e7e-2061-410c-a542-b7c44f6e6b60",
-    "type": "bugfix",
-    "description": "Fix restXml schema serialization naming each element of a flattened list of lists or maps \"member\" instead of the name of the member holding the list.",
-    "modules": [
-        "."
-    ]
-}

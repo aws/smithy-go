@@ -1,8 +1,0 @@
-{
-    "id": "5998abfb-b23f-47a5-b74f-7c7d36944c6c",
-    "type": "bugfix",
-    "description": "Fix restXml schema serialization writing a float or double in exponent form in the XML body when it is 1e6 or more, or non-zero and below 1e-4 (1.2345675e+06, 9e-05). Numbers use the same text as before schema serde, with an exponent only below 1e-6 or from 1e21.",
-    "modules": [
-        "."
-    ]
-}

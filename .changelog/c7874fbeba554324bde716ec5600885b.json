@@ -1,8 +1,0 @@
-{
-    "id": "c7874fbe-ba55-4324-bde7-16ec5600885b",
-    "type": "bugfix",
-    "description": "Fix restXml schema serialization leaving out the @xmlNamespace of the member holding a flattened map on each of the map's entry elements.",
-    "modules": [
-        "."
-    ]
-}
