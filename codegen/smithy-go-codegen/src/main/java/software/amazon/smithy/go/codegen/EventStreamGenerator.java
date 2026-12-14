@@ -44,7 +44,6 @@ import software.amazon.smithy.utils.MapUtils;
 import software.amazon.smithy.utils.StringUtils;
 
 public final class EventStreamGenerator {
-    public static final String AMZ_CONTENT_TYPE = "application/vnd.amazon.eventstream";
 
     private static final String EVENT_STREAM_FILE = "eventstream.go";
 
@@ -140,16 +139,14 @@ public final class EventStreamGenerator {
                 });
             });
 
-            if (!settings.useLegacySerde()) {
-                inputEvents.forEach(shapeId -> {
-                    var union = model.expectShape(shapeId, UnionShape.class);
-                    generateWriterAdapter(writer, union);
-                });
-                outputEvents.forEach(shapeId -> {
-                    var union = model.expectShape(shapeId, UnionShape.class);
-                    generateReaderAdapter(writer, union);
-                });
-            }
+            inputEvents.forEach(shapeId -> {
+                var union = model.expectShape(shapeId, UnionShape.class);
+                generateWriterAdapter(writer, union);
+            });
+            outputEvents.forEach(shapeId -> {
+                var union = model.expectShape(shapeId, UnionShape.class);
+                generateReaderAdapter(writer, union);
+            });
         });
     }
 
@@ -627,15 +624,6 @@ public final class EventStreamGenerator {
     ) {
         String name = StringUtils.capitalize(operationShape.getId().getName(serviceShape));
         return SymbolUtils.createValueSymbolBuilder(name + "InitialReply")
-                .build();
-    }
-
-    public static Symbol getEventStreamInitialReplyPointableSymbol(
-            ServiceShape serviceShape,
-            OperationShape operationShape
-    ) {
-        String name = StringUtils.capitalize(operationShape.getId().getName(serviceShape));
-        return SymbolUtils.createPointableSymbolBuilder(name + "InitialReply")
                 .build();
     }
 

@@ -91,8 +91,7 @@ public abstract class AbstractDirectedCodegen implements DirectedCodegen<GoCodeg
                 new StructureGenerator(
                         directive.context(),
                         writer,
-                        directive.shape(),
-                        null
+                        directive.shape()
                 ).run()
         );
     }
@@ -104,8 +103,7 @@ public abstract class AbstractDirectedCodegen implements DirectedCodegen<GoCodeg
                 new StructureGenerator(
                         directive.context(),
                         writer,
-                        directive.shape(),
-                        null
+                        directive.shape()
                 ).run()
         );
     }

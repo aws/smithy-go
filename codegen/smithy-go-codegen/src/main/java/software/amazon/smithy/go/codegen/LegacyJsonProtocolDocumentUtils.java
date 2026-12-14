@@ -1,7 +1,6 @@
 package software.amazon.smithy.go.codegen;
 
 import software.amazon.smithy.codegen.core.Symbol;
-import software.amazon.smithy.go.codegen.integration.ProtocolGenerator;
 
 // This is copied almost entirely as-is from JsonProtocolDocumentUtils. It is used for schema-serde to preserve the
 // legacy APIs and behavior of documents, which at the time of migration, only supported JSON. Clients using

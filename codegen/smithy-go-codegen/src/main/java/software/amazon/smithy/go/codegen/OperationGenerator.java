@@ -24,7 +24,6 @@ import software.amazon.smithy.codegen.core.Symbol;
 import software.amazon.smithy.codegen.core.SymbolProvider;
 import software.amazon.smithy.go.codegen.endpoints.EndpointParameterOperationBindingsGenerator;
 import software.amazon.smithy.go.codegen.integration.MiddlewareRegistrar;
-import software.amazon.smithy.go.codegen.integration.ProtocolGenerator;
 import software.amazon.smithy.go.codegen.integration.RuntimeClientPlugin;
 import software.amazon.smithy.go.codegen.serde2.StructureDeserializer;
 import software.amazon.smithy.model.Model;
@@ -52,7 +51,6 @@ public final class OperationGenerator implements Runnable {
     private final ServiceShape service;
     private final OperationShape operation;
     private final Symbol operationSymbol;
-    private final ProtocolGenerator protocolGenerator;
     private final List<RuntimeClientPlugin> runtimeClientPlugins;
     private final StructureShape input;
     private final StructureShape output;
@@ -61,7 +59,6 @@ public final class OperationGenerator implements Runnable {
             GoCodegenContext ctx,
             GoWriter writer,
             OperationShape operation,
-            ProtocolGenerator protocolGenerator,
             List<RuntimeClientPlugin> runtimeClientPlugins
     ) {
         this.ctx = ctx;
@@ -71,7 +68,6 @@ public final class OperationGenerator implements Runnable {
         this.service = ctx.settings().getService(ctx.model());
         this.operation = operation;
         this.operationSymbol = ctx.symbolProvider().toSymbol(operation);
-        this.protocolGenerator = protocolGenerator;
         this.runtimeClientPlugins = runtimeClientPlugins;
         this.input = ctx.model().expectShape(operation.getInputShape(), StructureShape.class);
         this.output = ctx.model().expectShape(operation.getOutputShape(), StructureShape.class);
@@ -137,7 +133,7 @@ public final class OperationGenerator implements Runnable {
 
         // Write out the input and output structures. These are written out here to prevent naming conflicts with other
         // shapes in the model.
-        new StructureGenerator(ctx, writer, inputShape, protocolGenerator)
+        new StructureGenerator(ctx, writer, inputShape)
                 .renderStructure(() -> {}, true);
 
         var rulesTrait = service.getTrait(EndpointRuleSetTrait.class);
@@ -159,7 +155,7 @@ public final class OperationGenerator implements Runnable {
         } else {
             structOutputShape = outputShape;
         }
-        new StructureGenerator(ctx, writer, structOutputShape, protocolGenerator, symbolProvider.toSymbol(outputShape))
+        new StructureGenerator(ctx, writer, structOutputShape, symbolProvider.toSymbol(outputShape))
                 .renderStructure(() -> {
                     if (outputShape.getMemberNames().size() != 0) {
                         writer.write("");
@@ -191,7 +187,7 @@ public final class OperationGenerator implements Runnable {
                 var nonStreamingOutput = outputShape.members().stream().filter(member -> !StreamingTrait.isEventStream(model, member)).toList();
                 StructureShape initialReplyStruct = outputShape.toBuilder().clearMembers().members(nonStreamingOutput).build();
 
-                new StructureGenerator(ctx, writer, initialReplyStruct, protocolGenerator, initialReply)
+                new StructureGenerator(ctx, writer, initialReplyStruct, initialReply)
                     .renderStructure(() -> {
                         writer.writeDocs("Metadata pertaining to the operation's result.");
                         writer.write("ResultMetadata $T", metadataSymbol);
@@ -203,9 +199,7 @@ public final class OperationGenerator implements Runnable {
                     """, outputSymbol, EventStreamGenerator.getEventStreamInitialReplyStructureSymbol(service, operation));
 
                 // The initial reply is what an initial-response message is deserialized into.
-                if (!ctx.settings().useLegacySerde()) {
-                    writer.write(new StructureDeserializer(ctx, initialReplyStruct, initialReply));
-                }
+                writer.write(new StructureDeserializer(ctx, initialReplyStruct, initialReply));
 
             }
         }
@@ -278,61 +272,40 @@ public final class OperationGenerator implements Runnable {
      */
     private void generateOperationProtocolMiddlewareAdders() {
         writer.addUseImports(SmithyGoDependency.SMITHY_MIDDLEWARE);
+        writer.addUseImports(SmithyGoDependency.SMITHY);
+        var opSchemaName = SchemaGenerator.getSchemaRef(operation, service);
+        var inputSchemaName = CodegenUtils.isStubSynthetic(input)
+                ? "nil" : SchemaGenerator.getSchemaRef(input, service);
+        var outputSchemaName = CodegenUtils.isStubSynthetic(output)
+                ? "nil" : SchemaGenerator.getSchemaRef(output, service);
+        var opSchema = String.format("smithy.NewOperationSchema(%s, %s, %s)",
+                opSchemaName, inputSchemaName, outputSchemaName);
+        writer.write("""
+            if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: $L}, middleware.After); err != nil {
+                return err
+            }""", opSchema);
+        writer.write("""
+            if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: $L, output: &$T{}}, middleware.After); err != nil {
+                return err
+            }""", opSchema, symbolProvider.toSymbol(output));
 
-        if (ctx.settings().useLegacySerde()) {
-            // Legacy serde generates per-operation serializer/deserializer middleware whose names derive from the
-            // resolved protocol generator; without one there is nothing to add.
-            if (protocolGenerator == null) {
-                return;
-            }
+        if (Stream.concat(input.members().stream(), output.members().stream())
+                .anyMatch(m -> StreamingTrait.isEventStream(model, m))) {
 
-            // Add request serializer middleware
-            String serializerMiddlewareName = ProtocolGenerator.getSerializeMiddlewareName(
-                    operation.getId(), service, protocolGenerator.getProtocolName());
-            writer.write("err = stack.Serialize.Add(&$L{}, middleware.After)", serializerMiddlewareName);
-            writer.write("if err != nil { return err }");
-
-            // Adds response deserializer middleware
-            String deserializerMiddlewareName = ProtocolGenerator.getDeserializeMiddlewareName(
-                    operation.getId(), service, protocolGenerator.getProtocolName());
-            writer.write("err = stack.Deserialize.Add(&$L{}, middleware.After)", deserializerMiddlewareName);
-            writer.write("if err != nil { return err }");
-        } else {
-            writer.addUseImports(SmithyGoDependency.SMITHY);
-            var opSchemaName = SchemaGenerator.getSchemaRef(operation, service);
-            var inputSchemaName = CodegenUtils.isStubSynthetic(input)
-                    ? "nil" : SchemaGenerator.getSchemaRef(input, service);
-            var outputSchemaName = CodegenUtils.isStubSynthetic(output)
-                    ? "nil" : SchemaGenerator.getSchemaRef(output, service);
-            var opSchema = String.format("smithy.NewOperationSchema(%s, %s, %s)",
-                    opSchemaName, inputSchemaName, outputSchemaName);
-            writer.write("""
-                if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: $L}, middleware.After); err != nil {
-                    return err
-                }""", opSchema);
-            writer.write("""
-                if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: $L, output: &$T{}}, middleware.After); err != nil {
-                    return err
-                }""", opSchema, symbolProvider.toSymbol(output));
-
-            if (Stream.concat(input.members().stream(), output.members().stream())
-                    .anyMatch(m -> StreamingTrait.isEventStream(model, m))) {
-
-                var isInput = EventStreamIndex.of(model).getInputInfo(operation).isPresent();
-                if (isInput) {
-                    writer.addUseImports(SmithyGoDependency.SMITHY_HTTP_TRANSPORT);
-                    writer.write("""
-                    if err := smithyhttp.AddInitializeStreamWriter(stack); err != nil {
-                        return err
-                    }""");
-                }
-
-                var name = String.format("deserializeOpEventStream%s", operation.getId().getName(service));
+            var isInput = EventStreamIndex.of(model).getInputInfo(operation).isPresent();
+            if (isInput) {
+                writer.addUseImports(SmithyGoDependency.SMITHY_HTTP_TRANSPORT);
                 writer.write("""
-                    if err := stack.Deserialize.Insert(&$L{options: &options}, "OperationDeserializer", middleware.Before); err != nil {
-                        return err
-                    }""", name);
+                if err := smithyhttp.AddInitializeStreamWriter(stack); err != nil {
+                    return err
+                }""");
             }
+
+            var name = String.format("deserializeOpEventStream%s", operation.getId().getName(service));
+            writer.write("""
+                if err := stack.Deserialize.Insert(&$L{options: &options}, "OperationDeserializer", middleware.Before); err != nil {
+                    return err
+                }""", name);
         }
 
         writer.write("");

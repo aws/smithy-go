@@ -22,9 +22,9 @@ import java.util.Map;
 import software.amazon.smithy.aws.traits.auth.SigV4ATrait;
 import software.amazon.smithy.aws.traits.auth.SigV4Trait;
 import software.amazon.smithy.aws.traits.auth.UnsignedPayloadTrait;
+import software.amazon.smithy.go.codegen.GoCodegenContext;
 import software.amazon.smithy.go.codegen.Writable;
 import software.amazon.smithy.go.codegen.integration.AuthSchemeDefinition;
-import software.amazon.smithy.go.codegen.integration.ProtocolGenerator;
 import software.amazon.smithy.go.codegen.SmithyGoDependency;
 import software.amazon.smithy.model.shapes.OperationShape;
 import software.amazon.smithy.model.shapes.ServiceShape;
@@ -44,7 +44,7 @@ public class SigV4ADefinition implements AuthSchemeDefinition {
 
     @Override
     public Writable generateServiceOption(
-            ProtocolGenerator.GenerationContext context, ServiceShape service
+            GoCodegenContext context, ServiceShape service
     ) {
         var trait = service.expectTrait(SigV4ATrait.class);
         return goTemplate("""
@@ -65,9 +65,9 @@ public class SigV4ADefinition implements AuthSchemeDefinition {
 
     @Override
     public Writable generateOperationOption(
-            ProtocolGenerator.GenerationContext context, OperationShape operation
+            GoCodegenContext context, OperationShape operation
     ) {
-        var trait = context.getService().expectTrait(SigV4Trait.class);
+        var trait = context.service().expectTrait(SigV4Trait.class);
         return goTemplate("""
                 &$option:T{
                     SchemeID: $schemeId:T,

@@ -20,6 +20,7 @@ package software.amazon.smithy.go.codegen.integration;
 import static software.amazon.smithy.go.codegen.GoWriter.emptyGoTemplate;
 import static software.amazon.smithy.go.codegen.GoWriter.goTemplate;
 
+import software.amazon.smithy.go.codegen.GoCodegenContext;
 import software.amazon.smithy.go.codegen.Writable;
 import software.amazon.smithy.model.shapes.OperationShape;
 import software.amazon.smithy.model.shapes.ServiceShape;
@@ -31,13 +32,13 @@ public interface AuthSchemeDefinition {
     /**
      * Generates the service default option for this scheme.
      */
-    Writable generateServiceOption(ProtocolGenerator.GenerationContext context, ServiceShape service);
+    Writable generateServiceOption(GoCodegenContext context, ServiceShape service);
 
     /**
      * Generates an operation-specific option for this scheme. This will only be called when the generator encounters
      * an operation with auth overrides.
      */
-    Writable generateOperationOption(ProtocolGenerator.GenerationContext context, OperationShape operation);
+    Writable generateOperationOption(GoCodegenContext context, OperationShape operation);
 
     /**
      * Generates a default auth scheme. Called within a context where client Options are available.

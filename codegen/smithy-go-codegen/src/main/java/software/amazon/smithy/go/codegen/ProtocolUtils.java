@@ -18,6 +18,7 @@ import software.amazon.smithy.model.shapes.ShapeId;
 import software.amazon.smithy.protocoltests.traits.HttpRequestTestsTrait;
 import software.amazon.smithy.protocoltests.traits.HttpResponseTestsTrait;
 import software.amazon.smithy.protocoltests.traits.eventstream.EventStreamTestsTrait;
+import software.amazon.smithy.utils.CaseUtils;
 import software.amazon.smithy.utils.SetUtils;
 
 public final class ProtocolUtils {
@@ -27,7 +28,7 @@ public final class ProtocolUtils {
     /**
      * Generates HTTP protocol tests.
      */
-    public static void generateHttpProtocolTests(GoCodegenContext ctx, String protocolName) {
+    public static void generateHttpProtocolTests(GoCodegenContext ctx) {
         var operations = TopDownIndex.of(ctx.model()).getContainedOperations(ctx.settings().getService());
         var hasRequestTests = operations.stream()
                 .anyMatch(it -> it.hasTrait(HttpRequestTestsTrait.class));
@@ -310,6 +311,8 @@ public final class ProtocolUtils {
                         .build()
         ));
 
+        var protocol = ctx.settings().getProtocol();
+        var protocolName = protocol != null ? getProtocolName(protocol) : "";
         new HttpProtocolTestGenerator(ctx, protocolName,
                 (HttpProtocolUnitTestRequestGenerator.Builder) new HttpProtocolUnitTestRequestGenerator
                         .Builder()
@@ -328,5 +331,19 @@ public final class ProtocolUtils {
         ).generateProtocolTests();
 
         new EventStreamProtocolTestGenerator(ctx).generateProtocolTests();
+    }
+
+    /**
+     * Returns the name of a protocol as used in generated test function names, e.g. "awsAwsjson11" for
+     * aws.protocols#awsJson1_1.
+     */
+    public static String getProtocolName(ShapeId protocol) {
+        String prefix = protocol.getNamespace();
+        int idx = prefix.indexOf('.');
+        if (idx != -1) {
+            prefix = prefix.substring(0, idx);
+        }
+        String name = protocol.getName().replaceAll("(\\s|\\.|-)+", "_");
+        return CaseUtils.toCamelCase(prefix) + CaseUtils.toCamelCase(name, true, '_');
     }
 }

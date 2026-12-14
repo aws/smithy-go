@@ -161,23 +161,6 @@ public final class GoStackStepMiddlewareGenerator {
     }
 
     /**
-     * Create a new DeserializeStep middleware generator with the provided type name.
-     *
-     * @param name is the type name to identify the middleware.
-     * @param id   the unique ID for the middleware.
-     * @return the middleware generator.
-     */
-    public static GoStackStepMiddlewareGenerator createDeserializeStepMiddleware(String name, MiddlewareIdentifier id) {
-        return createMiddleware(name,
-                id,
-                "HandleDeserialize",
-                SymbolUtils.createValueSymbolBuilder("DeserializeInput", SmithyGoDependency.SMITHY_MIDDLEWARE).build(),
-                SymbolUtils.createValueSymbolBuilder("DeserializeOutput", SmithyGoDependency.SMITHY_MIDDLEWARE).build(),
-                SymbolUtils.createValueSymbolBuilder("DeserializeHandler", SmithyGoDependency.SMITHY_MIDDLEWARE)
-                        .build());
-    }
-
-    /**
      * Generates a new step middleware generator.
      *
      * @param name              the name of the middleware type.

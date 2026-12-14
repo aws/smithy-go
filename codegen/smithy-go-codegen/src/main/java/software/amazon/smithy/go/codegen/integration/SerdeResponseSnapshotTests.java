@@ -85,33 +85,27 @@ public class SerdeResponseSnapshotTests implements GoIntegration {
         var serviceSchemaRef = "schemas." + StringUtils.capitalize(service.getId().getName(service));
         var generator = new SnapshotOutputGenerator(model, symbolProvider, settings);
 
-        // The Check tests are ALWAYS generated: they only read a fixture, inject it, run the real deserialize path,
-        // and compare the output. They have no dependency on output Serialize/schemas, so they compile and run whether
-        // the service is on legacy serde or schema-serde, and skip cleanly when no fixture is committed yet (services
-        // are migrated to schema-serde in waves).
+        // The Check tests only read a fixture, inject it, run the real deserialize path, and compare the output. They
+        // skip cleanly when no fixture is committed.
         goDelegator.useFileWriter("response_snapshot_test.go", settings.getModuleName(), writer -> {
             writer.addBuildTag("response_snapshot");
             writer.write(checkCommonSource());
             writer.write(checks(settings, model, service, symbolProvider, generator));
         });
 
-        // The Update tests (fixture generation) serialize the output value via a throwaway protocol, which requires
-        // the generated output Serialize method + schemas package. Those only exist under schema-serde, so this file
-        // is generated only when schema-serde is enabled -- otherwise the service would not compile.
-        if (!settings.useLegacySerde()) {
-            goDelegator.useFileWriter("response_snapshot_update_test.go", settings.getModuleName(), writer -> {
-                writer.addBuildTag("response_snapshot");
-                writer.addImport(settings.getModuleName() + "/schemas", "schemas");
-                var unwrapped = sortedOperations(model, service, EventStreamIndex.of(model)).stream()
-                        .anyMatch(op -> hasUnwrappedXmlOutput(op, settings.getProtocol()));
-                var noErrorWrapping = service.getTrait(RestXmlTrait.class)
-                        .map(RestXmlTrait::isNoErrorWrapping)
-                        .orElse(false);
-                writer.write(updateCommonSource(settings.getProtocol(), unwrapped, noErrorWrapping));
-                writer.write(updaters(model, service, symbolProvider, generator, serviceSchemaRef, protoNew,
-                        settings.getProtocol()));
-            });
-        }
+        // The Update tests (fixture generation) serialize the output value via a throwaway protocol.
+        goDelegator.useFileWriter("response_snapshot_update_test.go", settings.getModuleName(), writer -> {
+            writer.addBuildTag("response_snapshot");
+            writer.addImport(settings.getModuleName() + "/schemas", "schemas");
+            var unwrapped = sortedOperations(model, service, EventStreamIndex.of(model)).stream()
+                    .anyMatch(op -> hasUnwrappedXmlOutput(op, settings.getProtocol()));
+            var noErrorWrapping = service.getTrait(RestXmlTrait.class)
+                    .map(RestXmlTrait::isNoErrorWrapping)
+                    .orElse(false);
+            writer.write(updateCommonSource(settings.getProtocol(), unwrapped, noErrorWrapping));
+            writer.write(updaters(model, service, symbolProvider, generator, serviceSchemaRef, protoNew,
+                    settings.getProtocol()));
+        });
     }
 
     private Symbol resolveProtocolCtor(ShapeId protocol) {

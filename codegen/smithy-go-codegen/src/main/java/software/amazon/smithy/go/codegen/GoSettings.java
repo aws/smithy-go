@@ -55,7 +55,6 @@ public final class GoSettings {
     private static final String MODULE_DESCRIPTION = "moduleDescription";
     private static final String MODULE_VERSION = "moduleVersion";
     private static final String GENERATE_GO_MOD = "generateGoMod";
-    private static final String USE_LEGACY_SERDE = "useLegacySerde";
     private static final String GO_DIRECTIVE = "goDirective";
 
     private ShapeId service;
@@ -63,7 +62,6 @@ public final class GoSettings {
     private String moduleDescription = "";
     private String moduleVersion;
     private Boolean generateGoMod = false;
-    private Boolean useLegacySerde = false;
     private String goDirective = GoModuleInfo.DEFAULT_GO_DIRECTIVE;
     private ShapeId protocol;
     private ArtifactType artifactType;
@@ -88,7 +86,7 @@ public final class GoSettings {
     public static GoSettings from(ObjectNode config, ArtifactType artifactType) {
         GoSettings settings = new GoSettings();
         config.warnIfAdditionalProperties(
-            Arrays.asList(SERVICE, MODULE_NAME, MODULE_DESCRIPTION, MODULE_VERSION, GENERATE_GO_MOD, USE_LEGACY_SERDE, GO_DIRECTIVE));
+            Arrays.asList(SERVICE, MODULE_NAME, MODULE_DESCRIPTION, MODULE_VERSION, GENERATE_GO_MOD, GO_DIRECTIVE));
         settings.setArtifactType(artifactType);
         settings.setService(config.expectStringMember(SERVICE).expectShapeId());
         settings.setModuleName(config.expectStringMember(MODULE_NAME).getValue());
@@ -96,7 +94,6 @@ public final class GoSettings {
                 MODULE_DESCRIPTION, settings.getModuleName() + " client"));
         settings.setModuleVersion(config.getStringMemberOrDefault(MODULE_VERSION, null));
         settings.setGenerateGoMod(config.getBooleanMemberOrDefault(GENERATE_GO_MOD, false));
-        settings.setUseLegacySerde(config.getBooleanMemberOrDefault(USE_LEGACY_SERDE, false));
         settings.setGoDirective(config.getStringMemberOrDefault(GO_DIRECTIVE, GoModuleInfo.DEFAULT_GO_DIRECTIVE));
         return settings;
     }
@@ -220,14 +217,6 @@ public final class GoSettings {
         this.generateGoMod = Objects.requireNonNull(generateGoMod);
     }
 
-    public Boolean useLegacySerde() {
-        return useLegacySerde;
-    }
-
-    public void setUseLegacySerde(Boolean value) {
-        this.useLegacySerde = Objects.requireNonNull(value);
-    }
-
     /**
      * Gets the optional Go directive for the module that will be generated.
      *
@@ -260,31 +249,23 @@ public final class GoSettings {
      * supported by the generator.
      *
      * @param serviceIndex Service index containing the support
-     * @param service                 Service to get the protocols from if "protocols" is not set.
-     * @param supportedProtocolTraits The set of protocol traits supported by the generator.
+     * @param service      Service to get the protocols from if "protocols" is not set.
      * @return Returns the resolved protocol name.
      * @throws UnresolvableProtocolException if no protocol could be resolved.
      */
-    public ShapeId resolveServiceProtocol(
-            ServiceIndex serviceIndex,
-            ServiceShape service,
-            Set<ShapeId> supportedProtocolTraits) {
+    public ShapeId resolveServiceProtocol(ServiceIndex serviceIndex, ServiceShape service) {
         if (protocol != null) {
             return protocol;
         }
 
         Set<ShapeId> resolvedProtocols = serviceIndex.getProtocols(service).keySet();
-
-        var byPriority = PROTOCOLS_BY_PRIORITY.stream()
+        return PROTOCOLS_BY_PRIORITY.stream()
                 .filter(resolvedProtocols::contains)
-                .toList();
-        return byPriority.stream()
-                .filter(supportedProtocolTraits::contains)
                 .findFirst()
                 .orElseThrow(() -> new UnresolvableProtocolException(String.format(
-                        "The %s service supports the following unsupported protocols %s. The following protocol "
-                                + "generators were found on the class path: %s",
-                        service.getId(), resolvedProtocols, supportedProtocolTraits)));
+                        "The %s service supports the following unsupported protocols %s. The supported protocols "
+                                + "are: %s",
+                        service.getId(), resolvedProtocols, PROTOCOLS_BY_PRIORITY)));
     }
 
     /**

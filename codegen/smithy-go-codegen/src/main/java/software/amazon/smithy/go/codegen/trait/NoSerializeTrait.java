@@ -18,7 +18,6 @@
 package software.amazon.smithy.go.codegen.trait;
 
 import java.util.function.Predicate;
-import software.amazon.smithy.model.knowledge.HttpBinding;
 import software.amazon.smithy.model.node.Node;
 import software.amazon.smithy.model.node.ObjectNode;
 import software.amazon.smithy.model.shapes.MemberShape;
@@ -55,13 +54,4 @@ public class NoSerializeTrait extends AnnotationTrait {
         return member -> !member.hasTrait(NoSerializeTrait.class);
     }
 
-    /**
-     * Predicate to filter out HttpBinding members decorated with the NoSerializeTrait from a collection of
-     * HttpBindings.
-     *
-     * @return predicate to filter HttpBinding members.
-     */
-    public static Predicate<HttpBinding> excludeNoSerializeHttpBindingMembers() {
-        return binding -> !binding.getMember().hasTrait(NoSerializeTrait.class);
-    }
 }

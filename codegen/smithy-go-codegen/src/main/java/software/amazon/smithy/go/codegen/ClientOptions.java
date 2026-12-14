@@ -15,7 +15,6 @@
 
 package software.amazon.smithy.go.codegen;
 
-import static software.amazon.smithy.go.codegen.GoWriter.emptyGoTemplate;
 import static software.amazon.smithy.go.codegen.GoWriter.goDocTemplate;
 import static software.amazon.smithy.go.codegen.GoWriter.goTemplate;
 
@@ -27,7 +26,6 @@ import java.util.stream.Collectors;
 import software.amazon.smithy.go.codegen.auth.AuthSchemeResolverGenerator;
 import software.amazon.smithy.go.codegen.integration.AuthSchemeDefinition;
 import software.amazon.smithy.go.codegen.integration.ConfigField;
-import software.amazon.smithy.go.codegen.integration.ProtocolGenerator;
 import software.amazon.smithy.go.codegen.integration.auth.AnonymousDefinition;
 import software.amazon.smithy.go.codegen.SmithyGoDependency;
 import software.amazon.smithy.model.knowledge.ServiceIndex;
@@ -42,25 +40,21 @@ public class ClientOptions implements Writable {
     public static final String NAME = "Options";
 
     private final GoCodegenContext ctx;
-    private final ProtocolGenerator.GenerationContext context;
-    private final ApplicationProtocol protocol;
 
     private final List<ConfigField> fields;
     private final Map<ShapeId, AuthSchemeDefinition> authSchemes;
 
-    public ClientOptions(GoCodegenContext ctx, ProtocolGenerator.GenerationContext context, ApplicationProtocol protocol) {
+    public ClientOptions(GoCodegenContext ctx) {
         this.ctx = ctx;
-        this.context = context;
-        this.protocol = protocol;
 
-        this.fields = context.getIntegrations().stream()
-                .flatMap(it -> it.getClientPlugins(context.getModel(), context.getService()).stream())
+        this.fields = ctx.integrations().stream()
+                .flatMap(it -> it.getClientPlugins(ctx.model(), ctx.service()).stream())
                 .flatMap(it -> it.getConfigFields().stream())
                 .distinct()
                 .sorted(Comparator.comparing(ConfigField::getName))
                 .toList();
-        this.authSchemes = context.getIntegrations().stream()
-                .flatMap(it -> it.getClientPlugins(context.getModel(), context.getService()).stream())
+        this.authSchemes = ctx.integrations().stream()
+                .flatMap(it -> it.getClientPlugins(ctx.model(), ctx.service()).stream())
                 .flatMap(it -> it.getAuthSchemeDefinitions().entrySet().stream())
                 .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
     }
@@ -106,14 +100,11 @@ public class ClientOptions implements Writable {
                         "copy", generateCopy(),
                         "getIdentityResolver", generateGetIdentityResolver(),
                         "helpers", generateHelpers(),
-                        "schemaSerdeProtocolFields", !ctx.settings().useLegacySerde()
-                                ? generateSchemaSerdeProtocolFields()
-                                : emptyGoTemplate()
+                        "schemaSerdeProtocolFields", generateSchemaSerdeProtocolFields()
                 ));
     }
 
     private Writable generateSchemaSerdeProtocolFields() {
-        ensureSupportedProtocol();
         return goTemplate("""
                 $D
                 Protocol smithyhttp.ClientProtocol
@@ -121,7 +112,6 @@ public class ClientOptions implements Writable {
     }
 
     private Writable generateProtocolTypes() {
-        ensureSupportedProtocol();
         return goTemplate("""
                 type HTTPClient interface {
                     Do($P) ($P, error)
@@ -146,7 +136,6 @@ public class ClientOptions implements Writable {
     }
 
     private Writable generateProtocolFields() {
-        ensureSupportedProtocol();
         return goTemplate("""
                 $1W
                 HTTPClient HTTPClient
@@ -199,8 +188,8 @@ public class ClientOptions implements Writable {
                 NAME,
                 SmithyGoDependency.SMITHY_AUTH.interfaceSymbol("IdentityResolver"),
                 ChainWritable.of(
-                        ServiceIndex.of(context.getModel())
-                                .getEffectiveAuthSchemes(context.getService()).keySet().stream()
+                        ServiceIndex.of(ctx.model())
+                                .getEffectiveAuthSchemes(ctx.service()).keySet().stream()
                                 .filter(authSchemes::containsKey)
                                 .map(trait -> generateGetIdentityResolverMapping(trait, authSchemes.get(trait)))
                                 .toList()
@@ -255,11 +244,5 @@ public class ClientOptions implements Writable {
                     }
                 }
                 """, configField.getName(), configField.getType());
-    }
-
-    private void ensureSupportedProtocol() {
-        if (!protocol.isHttpProtocol()) {
-            throw new UnsupportedOperationException("Protocols other than HTTP are not yet implemented: " + protocol);
-        }
     }
 }

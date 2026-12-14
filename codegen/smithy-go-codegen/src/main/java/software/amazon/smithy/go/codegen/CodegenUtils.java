@@ -32,7 +32,6 @@ import software.amazon.smithy.codegen.core.SymbolProvider;
 import software.amazon.smithy.go.codegen.knowledge.GoPointableIndex;
 import software.amazon.smithy.model.Model;
 import software.amazon.smithy.model.shapes.CollectionShape;
-import software.amazon.smithy.model.shapes.MapShape;
 import software.amazon.smithy.model.shapes.MemberShape;
 import software.amazon.smithy.model.shapes.ServiceShape;
 import software.amazon.smithy.model.shapes.Shape;
@@ -229,77 +228,6 @@ public final class CodegenUtils {
     }
 
     /**
-     * Get the pointer reference to operand , if symbol is pointable.
-     * This method can be used by deserializers to get pointer to
-     * operand.
-     *
-     * @param model          model for api.
-     * @param writer         The writer dependencies will be added to, if needed.
-     * @param pointableIndex knowledge index for if shape is pointable.
-     * @param shape          The shape whose value needs to be assigned.
-     * @param operand        The Operand is the value to be assigned to the symbol shape.
-     * @return The Operand, along with pointer reference if applicable
-     */
-    public static String getAsPointerIfPointable(
-            Model model,
-            GoWriter writer,
-            GoPointableIndex pointableIndex,
-            Shape shape,
-            String operand
-    ) {
-        if (!pointableIndex.isPointable(shape)) {
-            return operand;
-        }
-
-        if (shape.isMemberShape()) {
-            shape = model.expectShape(shape.asMemberShape().get().getTarget());
-        }
-
-        String prefix = "";
-        String suffix = ")";
-
-        switch (shape.getType()) {
-            case STRING:
-                prefix = "ptr.String(";
-                break;
-
-            case BOOLEAN:
-                prefix = "ptr.Bool(";
-                break;
-
-            case BYTE:
-                prefix = "ptr.Int8(";
-                break;
-            case SHORT:
-                prefix = "ptr.Int16(";
-                break;
-            case INTEGER:
-                prefix = "ptr.Int32(";
-                break;
-            case LONG:
-                prefix = "ptr.Int64(";
-                break;
-
-            case FLOAT:
-                prefix = "ptr.Float32(";
-                break;
-            case DOUBLE:
-                prefix = "ptr.Float64(";
-                break;
-
-            case TIMESTAMP:
-                prefix = "ptr.Time(";
-                break;
-
-            default:
-                return '&' + operand;
-        }
-
-        writer.addUseImports(SmithyGoDependency.SMITHY_PTR);
-        return prefix + operand + suffix;
-    }
-
-    /**
      * Returns the shape unpacked as a CollectionShape. Throws and exception if the passed in
      * shape is not a list or set.
      *
@@ -312,21 +240,6 @@ public final class CodegenUtils {
         }
 
         throw new CodegenException("expect shape " + shape.getId() + " to be Collection, was " + shape.getType());
-    }
-
-    /**
-     * Returns the shape unpacked as a MapShape. Throws and exception if the passed in
-     * shape is not a map.
-     *
-     * @param shape the map shape.
-     * @return The unpacked MapShape.
-     */
-    public static MapShape expectMapShape(Shape shape) {
-        if (shape instanceof MapShape) {
-            return (MapShape) (shape);
-        }
-
-        throw new CodegenException("expect shape " + shape.getId() + " to be Map, was " + shape.getType());
     }
 
     /**
