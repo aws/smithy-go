@@ -104,10 +104,8 @@ public class UnionGenerator {
 
             writer.write("func (*$L) is$L() {}", exportedMemberName, symbol.getName());
 
-            if (!ctx.settings().useLegacySerde()) {
-                generateMemberSerializer(writer, member, exportedMemberName, target);
-                generateMemberDeserializer(writer, member, exportedMemberName, target);
-            }
+            generateMemberSerializer(writer, member, exportedMemberName, target);
+            generateMemberDeserializer(writer, member, exportedMemberName, target);
         }
     }
     

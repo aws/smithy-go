@@ -16,12 +16,9 @@
 package software.amazon.smithy.go.codegen;
 
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.ServiceLoader;
 import java.util.Set;
@@ -39,7 +36,6 @@ import software.amazon.smithy.go.codegen.endpoints.FnGenerator;
 import software.amazon.smithy.go.codegen.endpoints.FnProvider;
 import software.amazon.smithy.go.codegen.integration.GoIntegration;
 import software.amazon.smithy.go.codegen.integration.GoIntegrationResolver;
-import software.amazon.smithy.go.codegen.integration.ProtocolGenerator;
 import software.amazon.smithy.go.codegen.integration.RuntimeClientPlugin;
 import software.amazon.smithy.go.codegen.serde2.ListDeserializer;
 import software.amazon.smithy.go.codegen.serde2.ListSerializer;
@@ -90,8 +86,6 @@ final class CodegenVisitor extends ShapeVisitor.Default<Void> {
     private final SymbolProvider symbolProvider;
     private final GoDelegator writers;
     private final List<GoIntegration> integrations = new ArrayList<>();
-    private final ProtocolGenerator protocolGenerator;
-    private final ApplicationProtocol applicationProtocol;
     private final List<RuntimeClientPlugin> runtimePlugins = new ArrayList<>();
     private final ProtocolDocumentGenerator protocolDocumentGenerator;
     private final EventStreamGenerator eventStreamGenerator;
@@ -171,10 +165,7 @@ final class CodegenVisitor extends ShapeVisitor.Default<Void> {
         }
         symbolProvider = resolvedProvider;
 
-        protocolGenerator = resolveProtocolGenerator(integrations, model, service, settings);
-        applicationProtocol = protocolGenerator == null
-                ? ApplicationProtocol.createDefaultHttpApplicationProtocol()
-                : protocolGenerator.getApplicationProtocol();
+        resolveProtocol(model, service, settings);
 
         writers = new GoDelegator(fileManifest, symbolProvider);
 
@@ -185,33 +176,12 @@ final class CodegenVisitor extends ShapeVisitor.Default<Void> {
         this.ctx = new GoCodegenContext(model, settings, symbolProvider, fileManifest, writers, integrations);
     }
 
-    private static ProtocolGenerator resolveProtocolGenerator(
-            Collection<GoIntegration> integrations,
-            Model model,
-            ServiceShape service,
-            GoSettings settings) {
-        // Collect all the supported protocol generators.
-        Map<ShapeId, ProtocolGenerator> generators = new HashMap<>();
-        for (GoIntegration integration : integrations) {
-            for (ProtocolGenerator generator : integration.getProtocolGenerators()) {
-                generators.put(generator.getProtocol(), generator);
-            }
-        }
-
-        ServiceIndex serviceIndex = ServiceIndex.of(model);
-
-        ShapeId protocolTrait;
+    private static void resolveProtocol(Model model, ServiceShape service, GoSettings settings) {
         try {
-            protocolTrait = settings.resolveServiceProtocol(serviceIndex, service, generators.keySet());
-            settings.setProtocol(protocolTrait);
+            settings.setProtocol(settings.resolveServiceProtocol(ServiceIndex.of(model), service));
         } catch (UnresolvableProtocolException e) {
-            if (settings.useLegacySerde()) {
-                LOGGER.warning("Unable to find a protocol generator for " + service.getId() + ": " + e.getMessage());
-            }
-            protocolTrait = null;
+            LOGGER.fine("Unable to resolve a protocol for " + service.getId() + ": " + e.getMessage());
         }
-
-        return protocolTrait != null ? generators.get(protocolTrait) : null;
     }
 
     void execute() {
@@ -247,133 +217,92 @@ final class CodegenVisitor extends ShapeVisitor.Default<Void> {
         TopDownIndex.of(model).getContainedOperations(service)
                 .forEach(eventStreamGenerator::generateOperationEventStreamStructure);
 
-        // All of these things will completely go away when serde2 is done.
-        //
-        // There is a block further down after the serde2 stuff that also uses the protocol generator, but that all will
-        // have to be pulled out of ProtocolGenerator and just be generic.
-        if (settings.useLegacySerde() && protocolGenerator != null) {
-            LOGGER.info("Generating serde for protocol " + protocolGenerator.getProtocol() + " on " + service.getId());
-            ProtocolGenerator.GenerationContext.Builder contextBuilder = ProtocolGenerator.GenerationContext.builder()
-                    .protocolName(protocolGenerator.getProtocolName())
-                    .integrations(integrations)
-                    .model(model)
-                    .service(service)
-                    .settings(settings)
-                    .symbolProvider(symbolProvider)
-                    .delegator(writers);
+        LOGGER.info("Generating protocol tests for " + service.getId());
+        ProtocolUtils.generateHttpProtocolTests(ctx);
 
-            LOGGER.info("Generating serde for protocol " + protocolGenerator.getProtocol()
-                    + " on " + service.getId());
-            writers.useFileWriter("serializers.go", settings.getModuleName(), writer -> {
-                ProtocolGenerator.GenerationContext context = contextBuilder.writer(writer).build();
-                protocolGenerator.generateRequestSerializers(context);
-                protocolGenerator.generateSharedSerializerComponents(context);
-            });
+        protocolDocumentGenerator.generateInternalDocumentTypes(ctx);
 
-            writers.useFileWriter("deserializers.go", settings.getModuleName(), writer -> {
-                ProtocolGenerator.GenerationContext context = contextBuilder.writer(writer).build();
-                protocolGenerator.generateResponseDeserializers(context);
-                protocolGenerator.generateSharedDeserializerComponents(context);
-            });
-
-            if (eventStreamGenerator.hasEventStreamOperations()) {
-                eventStreamGenerator.writeEventStreamImplementation(writer -> {
-                    ProtocolGenerator.GenerationContext context = contextBuilder.writer(writer).build();
-                    protocolGenerator.generateEventStreamComponents(context);
-                });
-            }
-
-            protocolDocumentGenerator.generateInternalDocumentTypes(protocolGenerator, contextBuilder.build());
+        var shapes = new ArrayList<>(ctx.serdeShapes());
+        if (!shapes.contains(ShapeUtil.UNIT)) {
+            shapes.add(ShapeUtil.UNIT); // targeted by enum members, just generate a blank schema for it
         }
 
-        LOGGER.info("Generating protocol tests for " + service.getId());
-        ProtocolUtils.generateHttpProtocolTests(ctx, protocolGenerator != null ? protocolGenerator.getProtocolName() : "");
+        ctx.writerDelegator().useFileWriter("type_registry.go", settings.getModuleName(), new TypeRegistry(ctx));
 
-        if (!settings.useLegacySerde()) {
-            protocolDocumentGenerator.generateLegacyInternalDocumentTypes(ctx);
+        ctx.writerDelegator().useFileWriter("schemas/schemas.go", settings.getModuleName() + "/schemas", writer -> {
+            // Operations and the service come first, then all shape
+            // schemas. For synthetic shapes (input/output), pass the
+            // synthetic itself so that any members added by
+            // preprocessModel (e.g. presign URL members) are included.
+            // SchemaGenerator.modelShapeID() resolves the archetype for
+            // naming.
+            var ordered = new ArrayList<Shape>(TopDownIndex.of(model).getContainedOperations(service));
+            ordered.add(service);
 
-            var shapes = new ArrayList<>(ctx.serdeShapes());
-            if (!shapes.contains(ShapeUtil.UNIT)) {
-                shapes.add(ShapeUtil.UNIT); // targeted by enum members, just generate a blank schema for it
-            }
-
-            ctx.writerDelegator().useFileWriter("type_registry.go", settings.getModuleName(), new TypeRegistry(ctx));
-
-            ctx.writerDelegator().useFileWriter("schemas/schemas.go", settings.getModuleName() + "/schemas", writer -> {
-                // Operations and the service come first, then all shape
-                // schemas. For synthetic shapes (input/output), pass the
-                // synthetic itself so that any members added by
-                // preprocessModel (e.g. presign URL members) are included.
-                // SchemaGenerator.modelShapeID() resolves the archetype for
-                // naming.
-                var ordered = new ArrayList<Shape>(TopDownIndex.of(model).getContainedOperations(service));
-                ordered.add(service);
-
-                var seen = new HashSet<ShapeId>();
-                for (Shape s : shapes) {
-                    if (CodegenUtils.isStubSynthetic(s)) {
-                        continue;
-                    }
-                    ShapeId id = s.getId();
-                    if (id.getNamespace().equals(CodegenUtils.getSyntheticTypeNamespace())) {
-                        id = s.getTrait(Synthetic.class).get().getArchetype().get();
-                    }
-                    if (seen.add(id)) {
-                        ordered.add(s);
-                    }
+            var seen = new HashSet<ShapeId>();
+            for (Shape s : shapes) {
+                if (CodegenUtils.isStubSynthetic(s)) {
+                    continue;
                 }
-
-                new StaticSchemasGenerator(ctx, ordered).accept(writer);
-            });
-            var lists = ctx.serdeShapes(ListShape.class);
-            var maps = ctx.serdeShapes(MapShape.class);
-            var unionSerdes = ctx.serdeShapes(UnionShape.class).stream()
-                    .filter(it -> !it.hasTrait(StreamingTrait.class))
-                    .toList();
-
-            // unfortunately since we have input/output in the top-level package and nested shapes in types/ we have to
-            // generate these twice since we don't want to export them
-            //
-            // also rn we don't check for what's actually used in either package at all but DCE should take care of that
-
-            ctx.writerDelegator().useFileWriter("common_serde.go", settings.getModuleName(),
-                    Writable.map(unionSerdes, it -> new UnionSerializer(ctx, it), true));
-            ctx.writerDelegator().useFileWriter("types/common_serde.go", settings.getModuleName() + "/types",
-                    Writable.map(unionSerdes, it -> new UnionSerializer(ctx, it), true));
-            ctx.writerDelegator().useFileWriter("common_serde.go", settings.getModuleName(),
-                    Writable.map(unionSerdes, it -> new UnionDeserializer(ctx, it), true));
-            ctx.writerDelegator().useFileWriter("types/common_serde.go", settings.getModuleName() + "/types",
-                    Writable.map(unionSerdes, it -> new UnionDeserializer(ctx, it), true));
-
-            ctx.writerDelegator().useFileWriter("common_serde.go", settings.getModuleName(),
-                    Writable.map(lists, it -> new ListSerializer(ctx, it), true));
-            ctx.writerDelegator().useFileWriter("types/common_serde.go", settings.getModuleName() + "/types",
-                    Writable.map(lists, it -> new ListSerializer(ctx, it), true));
-            ctx.writerDelegator().useFileWriter("common_serde.go", settings.getModuleName(),
-                    Writable.map(lists, it -> new ListDeserializer(ctx, it), true));
-            ctx.writerDelegator().useFileWriter("types/common_serde.go", settings.getModuleName() + "/types",
-                    Writable.map(lists, it -> new ListDeserializer(ctx, it), true));
-
-            ctx.writerDelegator().useFileWriter("common_serde.go", settings.getModuleName(),
-                    Writable.map(maps, it -> new MapSerializer(ctx, it), true));
-            ctx.writerDelegator().useFileWriter("types/common_serde.go", settings.getModuleName() + "/types",
-                    Writable.map(maps, it -> new MapSerializer(ctx, it), true));
-            ctx.writerDelegator().useFileWriter("common_serde.go", settings.getModuleName(),
-                    Writable.map(maps, it -> new MapDeserializer(ctx, it), true));
-            ctx.writerDelegator().useFileWriter("types/common_serde.go", settings.getModuleName() + "/types",
-                    Writable.map(maps, it -> new MapDeserializer(ctx, it), true));
-
-            if (eventStreamGenerator.hasEventStreamOperations()) {
-                var streamIndex = EventStreamIndex.of(model);
-                eventStreamGenerator.writeEventStreamImplementation(writer -> {
-                    writer.addImport(settings.getModuleName() + "/schemas", "schemas");
-                    TopDownIndex.of(model).getContainedOperations(service).stream()
-                            .filter(op -> streamIndex.getInputInfo(op).isPresent()
-                                    || streamIndex.getOutputInfo(op).isPresent())
-                            .sorted()
-                            .forEach(op -> writer.write(new Serde2EventStreamMiddleware(ctx, op)));
-                });
+                ShapeId id = s.getId();
+                if (id.getNamespace().equals(CodegenUtils.getSyntheticTypeNamespace())) {
+                    id = s.getTrait(Synthetic.class).get().getArchetype().get();
+                }
+                if (seen.add(id)) {
+                    ordered.add(s);
+                }
             }
+
+            new StaticSchemasGenerator(ctx, ordered).accept(writer);
+        });
+        var lists = ctx.serdeShapes(ListShape.class);
+        var maps = ctx.serdeShapes(MapShape.class);
+        var unionSerdes = ctx.serdeShapes(UnionShape.class).stream()
+                .filter(it -> !it.hasTrait(StreamingTrait.class))
+                .toList();
+
+        // unfortunately since we have input/output in the top-level package and nested shapes in types/ we have to
+        // generate these twice since we don't want to export them
+        //
+        // also rn we don't check for what's actually used in either package at all but DCE should take care of that
+
+        ctx.writerDelegator().useFileWriter("common_serde.go", settings.getModuleName(),
+                Writable.map(unionSerdes, it -> new UnionSerializer(ctx, it), true));
+        ctx.writerDelegator().useFileWriter("types/common_serde.go", settings.getModuleName() + "/types",
+                Writable.map(unionSerdes, it -> new UnionSerializer(ctx, it), true));
+        ctx.writerDelegator().useFileWriter("common_serde.go", settings.getModuleName(),
+                Writable.map(unionSerdes, it -> new UnionDeserializer(ctx, it), true));
+        ctx.writerDelegator().useFileWriter("types/common_serde.go", settings.getModuleName() + "/types",
+                Writable.map(unionSerdes, it -> new UnionDeserializer(ctx, it), true));
+
+        ctx.writerDelegator().useFileWriter("common_serde.go", settings.getModuleName(),
+                Writable.map(lists, it -> new ListSerializer(ctx, it), true));
+        ctx.writerDelegator().useFileWriter("types/common_serde.go", settings.getModuleName() + "/types",
+                Writable.map(lists, it -> new ListSerializer(ctx, it), true));
+        ctx.writerDelegator().useFileWriter("common_serde.go", settings.getModuleName(),
+                Writable.map(lists, it -> new ListDeserializer(ctx, it), true));
+        ctx.writerDelegator().useFileWriter("types/common_serde.go", settings.getModuleName() + "/types",
+                Writable.map(lists, it -> new ListDeserializer(ctx, it), true));
+
+        ctx.writerDelegator().useFileWriter("common_serde.go", settings.getModuleName(),
+                Writable.map(maps, it -> new MapSerializer(ctx, it), true));
+        ctx.writerDelegator().useFileWriter("types/common_serde.go", settings.getModuleName() + "/types",
+                Writable.map(maps, it -> new MapSerializer(ctx, it), true));
+        ctx.writerDelegator().useFileWriter("common_serde.go", settings.getModuleName(),
+                Writable.map(maps, it -> new MapDeserializer(ctx, it), true));
+        ctx.writerDelegator().useFileWriter("types/common_serde.go", settings.getModuleName() + "/types",
+                Writable.map(maps, it -> new MapDeserializer(ctx, it), true));
+
+        if (eventStreamGenerator.hasEventStreamOperations()) {
+            var streamIndex = EventStreamIndex.of(model);
+            eventStreamGenerator.writeEventStreamImplementation(writer -> {
+                writer.addImport(settings.getModuleName() + "/schemas", "schemas");
+                TopDownIndex.of(model).getContainedOperations(service).stream()
+                        .filter(op -> streamIndex.getInputInfo(op).isPresent()
+                                || streamIndex.getOutputInfo(op).isPresent())
+                        .sorted()
+                        .forEach(op -> writer.write(new Serde2EventStreamMiddleware(ctx, op)));
+            });
         }
 
         {
@@ -420,7 +349,7 @@ final class CodegenVisitor extends ShapeVisitor.Default<Void> {
             return null;
         }
         writers.useShapeWriter(shape, writer ->
-                new StructureGenerator(ctx, writer, shape, protocolGenerator).run());
+                new StructureGenerator(ctx, writer, shape).run());
 
         return null;
     }
@@ -449,19 +378,6 @@ final class CodegenVisitor extends ShapeVisitor.Default<Void> {
             return null;
         }
 
-        var protocol = protocolGenerator != null
-                ? protocolGenerator.getApplicationProtocol()
-                : ApplicationProtocol.createDefaultHttpApplicationProtocol();
-        var context = ProtocolGenerator.GenerationContext.builder()
-                .protocolName(protocol.getName())
-                .integrations(integrations)
-                .model(model)
-                .service(service)
-                .settings(settings)
-                .symbolProvider(symbolProvider)
-                .delegator(writers)
-                .build();
-
         // Write API client's package doc for the service.
         writers.useFileWriter("doc.go", settings.getModuleName(), (writer) -> {
             writer.writePackageDocs(String.format(
@@ -475,7 +391,7 @@ final class CodegenVisitor extends ShapeVisitor.Default<Void> {
         // Write API client type and utilities.
         writers.useShapeWriter(shape, serviceWriter -> {
             new ServiceGenerator(settings, model, symbolProvider, serviceWriter, shape, integrations,
-                    runtimePlugins, applicationProtocol).run();
+                    runtimePlugins).run();
 
             // Generate each operation for the service. We do this here instead of via the
             // operation visitor method to
@@ -484,17 +400,15 @@ final class CodegenVisitor extends ShapeVisitor.Default<Void> {
             Set<OperationShape> containedOperations = new TreeSet<>(topDownIndex.getContainedOperations(service));
             for (OperationShape operation : containedOperations) {
                 writers.useShapeWriter(operation, operationWriter ->
-                        new OperationGenerator(ctx, operationWriter, operation, protocolGenerator, runtimePlugins)
+                        new OperationGenerator(ctx, operationWriter, operation, runtimePlugins)
                                 .run());
             }
         });
 
-        if (!ctx.settings().useLegacySerde()) {
-            writers.useShapeWriter(shape, new Serde2SerializeRequestMiddleware());
-            writers.useShapeWriter(shape, new Serde2DeserializeResponseMiddleware());
-        }
+        writers.useShapeWriter(shape, new Serde2SerializeRequestMiddleware());
+        writers.useShapeWriter(shape, new Serde2DeserializeResponseMiddleware());
 
-        var clientOptions = new ClientOptions(ctx, context, protocol);
+        var clientOptions = new ClientOptions(ctx);
         writers.useFileWriter("options.go", settings.getModuleName(), clientOptions);
         return null;
     }

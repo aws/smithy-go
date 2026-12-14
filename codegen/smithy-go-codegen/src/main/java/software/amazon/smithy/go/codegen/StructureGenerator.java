@@ -18,9 +18,11 @@ package software.amazon.smithy.go.codegen;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import software.amazon.smithy.aws.traits.protocols.AwsQueryErrorTrait;
+import software.amazon.smithy.aws.traits.protocols.AwsQueryTrait;
+import software.amazon.smithy.aws.traits.protocols.Ec2QueryTrait;
 import software.amazon.smithy.codegen.core.Symbol;
 import software.amazon.smithy.codegen.core.SymbolProvider;
-import software.amazon.smithy.go.codegen.integration.ProtocolGenerator;
 import software.amazon.smithy.go.codegen.serde2.StructureDeserializer;
 import software.amazon.smithy.go.codegen.serde2.StructureSerializer;
 import software.amazon.smithy.model.Model;
@@ -54,15 +56,12 @@ public final class StructureGenerator implements Runnable {
     private final StructureShape shape;
     private Symbol symbol;
     private final ServiceShape service;
-    private final ProtocolGenerator protocolGenerator;
-    private final boolean useLegacySerde;
     private final GoCodegenContext ctx;
 
     public StructureGenerator(
             GoCodegenContext ctx,
             GoWriter writer,
-            StructureShape shape,
-            ProtocolGenerator protocolGenerator
+            StructureShape shape
     ) {
         this.ctx = ctx;
         this.model = ctx.model();
@@ -71,18 +70,15 @@ public final class StructureGenerator implements Runnable {
         this.service = ctx.service();
         this.shape = shape;
         this.symbol = ctx.symbolProvider().toSymbol(shape);
-        this.protocolGenerator = protocolGenerator;
-        this.useLegacySerde = ctx.settings().useLegacySerde();
     }
 
     public StructureGenerator(
             GoCodegenContext ctx,
             GoWriter writer,
             StructureShape shape,
-            ProtocolGenerator protocolGenerator,
             Symbol symbolOverride
     ) {
-        this(ctx, writer, shape, protocolGenerator);
+        this(ctx, writer, shape);
         this.symbol = symbolOverride;
     }
 
@@ -151,7 +147,7 @@ public final class StructureGenerator implements Runnable {
         // Only generate serde methods when the symbol matches the shape's natural symbol.
         // When a symbol override is provided (e.g. for synthetic shapes like event stream
         // initial reply structs), skip serde to avoid duplicate method declarations.
-        if (!useLegacySerde && symbol.getName().equals(ctx.symbolProvider().toSymbol(shape).getName())) {
+        if (symbol.getName().equals(ctx.symbolProvider().toSymbol(shape).getName())) {
             if (shape.hasTrait(InputTrait.class)) {
                 writer.write(new StructureSerializer(ctx, shape));
             } else {
@@ -229,8 +225,7 @@ public final class StructureGenerator implements Runnable {
             writer.write("return *e.Message");
         });
 
-        String errorCode = protocolGenerator == null ? shape.getId().getName(service)
-                : protocolGenerator.getErrorCode(service, shape);
+        String errorCode = getErrorCode();
         writer.openBlock("func (e *$L) ErrorCode() string {", "}", structureSymbol.getName(), () -> {
             writer.openBlock("if e == nil || e.ErrorCodeOverride == nil {", "}", () -> {
                 writer.write("return $S", errorCode);
@@ -246,12 +241,22 @@ public final class StructureGenerator implements Runnable {
         }
         writer.write("func (e *$L) ErrorFault() smithy.ErrorFault { return $L }", structureSymbol.getName(), fault);
 
-        if (!useLegacySerde) {
-            // Error shapes also get a serializer (in addition to the
-            // deserializer) so modeled-error response wire fixtures can be
-            // produced from a typed error value for response snapshot testing.
-            writer.write(new StructureSerializer(ctx, shape));
-            writer.write(new StructureDeserializer(ctx, shape));
+        // Error shapes also get a serializer (in addition to the
+        // deserializer) so modeled-error response wire fixtures can be
+        // produced from a typed error value for response snapshot testing.
+        writer.write(new StructureSerializer(ctx, shape));
+        writer.write(new StructureDeserializer(ctx, shape));
+    }
+
+    private String getErrorCode() {
+        var protocol = ctx.settings().getProtocol();
+        if (AwsQueryTrait.ID.equals(protocol) || Ec2QueryTrait.ID.equals(protocol)) {
+            var queryError = shape.getTrait(AwsQueryErrorTrait.class);
+            if (queryError.isPresent()) {
+                return queryError.get().getCode();
+            }
         }
+
+        return shape.getId().getName(service);
     }
 }

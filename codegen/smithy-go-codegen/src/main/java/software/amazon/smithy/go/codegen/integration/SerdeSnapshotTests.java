@@ -88,10 +88,8 @@ public class SerdeSnapshotTests implements GoIntegration {
         };
     }
 
-    // JSON object member order isn't semantically meaningful, and legacy serde orders members by ShapeId
-    // (case-insensitive, via TreeSet) while schema-serde orders them by member name (byte order). A byte compare
-    // therefore reports thousands of semantically identical bodies as mismatches for the whole legacy ->
-    // schema-serde transition.
+    // JSON object member order isn't semantically meaningful, and the committed fixtures were recorded with a
+    // different member order than schema serde writes, so bodies are compared structurally.
     private Writable jsonBodyEqual() {
         return writer -> {
             writer.addUseImports(SmithyGoDependency.REFLECT);
@@ -125,9 +123,8 @@ public class SerdeSnapshotTests implements GoIntegration {
         };
     }
 
-    // Legacy serde orders XML members case-insensitively and schema-serde orders them by member name (byte order),
-    // so equal bodies can differ in the order of differently named sibling elements. Sibling order is not
-    // semantically meaningful, but the order of same-named siblings (list items) is.
+    // The committed fixtures can order differently named sibling elements differently than schema serde does.
+    // Sibling order is not semantically meaningful, but the order of same-named siblings (list items) is.
     private Writable xmlBodyEqual() {
         return writer -> {
             writer.addUseImports(SmithyGoDependency.REFLECT);

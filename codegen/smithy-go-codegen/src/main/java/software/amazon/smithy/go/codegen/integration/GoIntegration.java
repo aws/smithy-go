@@ -168,15 +168,6 @@ public interface GoIntegration extends SmithyIntegration<GoSettings, GoWriter, G
     }
 
     /**
-     * Gets a list of protocol generators to register.
-     *
-     * @return Returns the list of protocol generators to register.
-     */
-    default List<ProtocolGenerator> getProtocolGenerators() {
-        return Collections.emptyList();
-    }
-
-    /**
      * Gets a custom endpoint rule function provider. Returning null (the default) indicates no custom functions.
      * The returned provider is consulted before the built-in default provider.
      */

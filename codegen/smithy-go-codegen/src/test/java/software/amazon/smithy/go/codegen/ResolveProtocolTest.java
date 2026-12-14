@@ -18,7 +18,6 @@ package software.amazon.smithy.go.codegen;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 
-import java.util.Set;
 import org.junit.jupiter.api.Test;
 import software.amazon.smithy.aws.traits.protocols.AwsJson1_0Trait;
 import software.amazon.smithy.aws.traits.protocols.AwsJson1_1Trait;
@@ -29,7 +28,6 @@ import software.amazon.smithy.aws.traits.protocols.RestXmlTrait;
 import software.amazon.smithy.model.Model;
 import software.amazon.smithy.model.knowledge.ServiceIndex;
 import software.amazon.smithy.model.shapes.ServiceShape;
-import software.amazon.smithy.model.shapes.ShapeId;
 import software.amazon.smithy.model.shapes.StructureShape;
 import software.amazon.smithy.model.traits.ProtocolDefinitionTrait;
 import software.amazon.smithy.model.traits.Trait;
@@ -37,15 +35,6 @@ import software.amazon.smithy.protocol.traits.Rpcv2CborTrait;
 
 // Implements the protocol selection test cases in the rpcv2 CBOR SEP (protocol-selection_smithy-rpc-v2.md).
 public class ResolveProtocolTest {
-    private static final Set<ShapeId> SUPPORTED_PROTOCOLS = Set.of(
-            Rpcv2CborTrait.ID,
-            AwsJson1_0Trait.ID,
-            AwsJson1_1Trait.ID,
-            RestJson1Trait.ID,
-            RestXmlTrait.ID,
-            AwsQueryTrait.ID,
-            Ec2QueryTrait.ID);
-
     private ServiceShape buildTestService(Trait ...protocols) {
         var builder = ServiceShape.builder()
                 .id("smithy.go.test#TestService");
@@ -76,7 +65,7 @@ public class ResolveProtocolTest {
                 AwsJson1_0Trait.builder().build());
         var model = buildTestModel(service);
 
-        var protocol = new GoSettings().resolveServiceProtocol(ServiceIndex.of(model), service, SUPPORTED_PROTOCOLS);
+        var protocol = new GoSettings().resolveServiceProtocol(ServiceIndex.of(model), service);
         assertThat(protocol, equalTo(Rpcv2CborTrait.ID));
     }
 
@@ -86,7 +75,7 @@ public class ResolveProtocolTest {
                 Rpcv2CborTrait.builder().build());
         var model = buildTestModel(service);
 
-        var protocol = new GoSettings().resolveServiceProtocol(ServiceIndex.of(model), service, SUPPORTED_PROTOCOLS);
+        var protocol = new GoSettings().resolveServiceProtocol(ServiceIndex.of(model), service);
         assertThat(protocol, equalTo(Rpcv2CborTrait.ID));
     }
 
@@ -98,7 +87,7 @@ public class ResolveProtocolTest {
                 new AwsQueryTrait());
         var model = buildTestModel(service);
 
-        var protocol = new GoSettings().resolveServiceProtocol(ServiceIndex.of(model), service, SUPPORTED_PROTOCOLS);
+        var protocol = new GoSettings().resolveServiceProtocol(ServiceIndex.of(model), service);
         assertThat(protocol, equalTo(Rpcv2CborTrait.ID));
     }
 
@@ -109,7 +98,7 @@ public class ResolveProtocolTest {
                 new AwsQueryTrait());
         var model = buildTestModel(service);
 
-        var protocol = new GoSettings().resolveServiceProtocol(ServiceIndex.of(model), service, SUPPORTED_PROTOCOLS);
+        var protocol = new GoSettings().resolveServiceProtocol(ServiceIndex.of(model), service);
         assertThat(protocol, equalTo(AwsJson1_0Trait.ID));
     }
 
@@ -119,7 +108,7 @@ public class ResolveProtocolTest {
                 new AwsQueryTrait());
         var model = buildTestModel(service);
 
-        var protocol = new GoSettings().resolveServiceProtocol(ServiceIndex.of(model), service, SUPPORTED_PROTOCOLS);
+        var protocol = new GoSettings().resolveServiceProtocol(ServiceIndex.of(model), service);
         assertThat(protocol, equalTo(AwsQueryTrait.ID));
     }
 }

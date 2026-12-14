@@ -17,8 +17,6 @@ package software.amazon.smithy.go.codegen;
 
 import java.util.function.Consumer;
 import software.amazon.smithy.codegen.core.Symbol;
-import software.amazon.smithy.go.codegen.integration.ProtocolGenerator;
-import software.amazon.smithy.go.codegen.integration.ProtocolGenerator.GenerationContext;
 import software.amazon.smithy.model.Model;
 import software.amazon.smithy.model.selector.Selector;
 import software.amazon.smithy.model.shapes.ShapeId;
@@ -228,8 +226,8 @@ public final class ProtocolDocumentGenerator {
     }
 
     /**
-     * Generates the internal document Go package for the service client. Delegates the logic for document marshaling
-     * and unmarshalling types to the provided protocol generator using the given context.
+     * Generates the internal document Go package for the service client. Documents are marshaled to and from JSON
+     * regardless of the service protocol.
      * <p>
      * Generate a document marshaler type for marshaling documents to the service's protocol document format.
      *
@@ -239,15 +237,15 @@ public final class ProtocolDocumentGenerator {
      * }
      *
      * func NewDocumentMarshaler(v interface{}) Interface {
-     *     // default or protocol implementation
+     *     // default implementation
      * }
      *
      * func (m *documentMarshaler) UnmarshalSmithyDocument(v interface{}) error {
-     *     // implemented by protocol generator
+     *     // JSON implementation
      * }
      *
      * func (m *documentUnmarshaler) MarshalSmithyDocument() ([]byte, error) {
-     *     // implemented by protocol generator
+     *     // JSON implementation
      * }
      * }</pre>
      * <p>
@@ -259,15 +257,15 @@ public final class ProtocolDocumentGenerator {
      *     value interface{}
      * }
      * func NewDocumentUnmarshaler(v interface{}) Interface {
-     *     // default or protocol implementation
+     *     // default implementation
      * }
      *
      * func (m *documentUnmarshaler) UnmarshalSmithyDocument(v interface{}) error {
-     *     // implemented by protocol generator
+     *     // JSON implementation
      * }
      *
      * func (m *documentUnmarshaler) MarshalSmithyDocument() ([]byte, error) {
-     *     // implemented by protocol generator
+     *     // JSON implementation
      * }
      * }</pre>
      * <p>
@@ -280,82 +278,9 @@ public final class ProtocolDocumentGenerator {
      * }
      * }</pre>
      *
-     * @param protocolGenerator the protocol generator.
-     * @param context           the protocol generator context.
+     * @param ctx the codegen context.
      */
-    public void generateInternalDocumentTypes(ProtocolGenerator protocolGenerator, GenerationContext context) {
-        if (!this.hasDocumentShapes) {
-            return;
-        }
-
-        writeInternalDocumentPackage("document.go", writer -> {
-            Symbol marshalerSymbol = getInternalDocumentSymbol("documentMarshaler",
-                    true);
-            Symbol unmarshalerSymbol = getInternalDocumentSymbol("documentUnmarshaler", true);
-
-            Symbol isDocumentInterface = getInternalDocumentSymbol(INTERNAL_IS_DOCUMENT_INTERFACE);
-
-            writeInternalDocumentImplementation(
-                    writer,
-                    marshalerSymbol,
-                    () -> {
-                        protocolGenerator.generateProtocolDocumentMarshalerUnmarshalDocument(context.toBuilder()
-                                .writer(writer)
-                                .build());
-                    },
-                    () -> {
-                        protocolGenerator.generateProtocolDocumentMarshalerMarshalDocument(context.toBuilder()
-                                .writer(writer)
-                                .build());
-                    });
-            writeInternalDocumentImplementation(writer,
-                    unmarshalerSymbol,
-                    () -> {
-                        protocolGenerator.generateProtocolDocumentUnmarshalerUnmarshalDocument(context.toBuilder()
-                                .writer(writer)
-                                .build());
-                    },
-                    () -> {
-                        protocolGenerator.generateProtocolDocumentUnmarshalerMarshalDocument(context.toBuilder()
-                                .writer(writer)
-                                .build());
-                    });
-
-            Symbol documentInterfaceSymbol = getInternalDocumentSymbol(DOCUMENT_INTERFACE_NAME);
-
-            writer.writeDocs(String.format("%s creates a new document marshaler for the given input type",
-                    INTERNAL_NEW_DOCUMENT_MARSHALER_FUNC));
-            writer.openBlock("func $L(v interface{}) $T {", "}", INTERNAL_NEW_DOCUMENT_MARSHALER_FUNC,
-                    documentInterfaceSymbol, () -> {
-                        protocolGenerator.generateNewDocumentMarshaler(context.toBuilder()
-                                .writer(writer)
-                                .build(), marshalerSymbol);
-                    }).write("");
-
-            writer.writeDocs(String.format("%s creates a new document unmarshaler for the given service response",
-                    INTERNAL_NEW_DOCUMENT_UNMARSHALER_FUNC));
-            writer.openBlock("func $L(v interface{}) $T {", "}", INTERNAL_NEW_DOCUMENT_UNMARSHALER_FUNC,
-                    documentInterfaceSymbol, () -> {
-                        protocolGenerator.generateNewDocumentUnmarshaler(context.toBuilder()
-                                .writer(writer)
-                                .build(), unmarshalerSymbol);
-                    }).write("");
-
-            writer.writeDocs(String.format("%s returns whether the given Interface implementation is"
-                    + " a valid client implementation", isDocumentInterface));
-            writer.openBlock("func $T(v Interface) (ok bool) {", "}", isDocumentInterface, () -> {
-                writer.openBlock("defer func() {", "}()", () -> {
-                    writer.openBlock("if err := recover(); err != nil {", "}", () -> writer.write("ok = false"));
-                });
-                writer.write("v.$L()", IS_SMITHY_DOCUMENT_METHOD);
-                writer.write("return true");
-            }).write("");
-        });
-    }
-
-    // Used for schema-serde, generates legacy JSON-based document support to preserve existing APIs/behavior.
-    // Copied from above generateInternalDocumentTypes which will eventually be deleted when schema-serde is complete.
-    public void generateLegacyInternalDocumentTypes(GoCodegenContext ctx) {
+    public void generateInternalDocumentTypes(GoCodegenContext ctx) {
         if (!this.hasDocumentShapes) {
             return;
         }
@@ -420,9 +345,7 @@ public final class ProtocolDocumentGenerator {
         });
         writer.write("");
 
-        if (!settings.useLegacySerde()) {
-            writer.write("func (m $P) Value() any { return m.value }", typeSymbol);
-        }
+        writer.write("func (m $P) Value() any { return m.value }", typeSymbol);
 
         writer.openBlock("func (m $P) $L(v interface{}) error {", "}", typeSymbol, UNMARSHAL_SMITHY_DOCUMENT_METHOD,
                 unmarshalMethodDefinition);

@@ -15,7 +15,6 @@
 
 package software.amazon.smithy.go.codegen;
 
-import static software.amazon.smithy.go.codegen.GoSettings.PROTOCOLS_BY_PRIORITY;
 import static software.amazon.smithy.go.codegen.GoWriter.autoDocTemplate;
 import static software.amazon.smithy.go.codegen.GoWriter.emptyGoTemplate;
 import static software.amazon.smithy.go.codegen.GoWriter.goDocTemplate;
@@ -26,7 +25,6 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import software.amazon.smithy.aws.traits.protocols.AwsJson1_0Trait;
@@ -75,7 +73,6 @@ final class ServiceGenerator implements Runnable {
     private final ServiceShape service;
     private final List<GoIntegration> integrations;
     private final List<RuntimeClientPlugin> runtimePlugins;
-    private final ApplicationProtocol applicationProtocol;
     private final Map<ShapeId, AuthSchemeDefinition> authSchemes;
 
     ServiceGenerator(
@@ -85,8 +82,7 @@ final class ServiceGenerator implements Runnable {
             GoWriter writer,
             ServiceShape service,
             List<GoIntegration> integrations,
-            List<RuntimeClientPlugin> runtimePlugins,
-            ApplicationProtocol applicationProtocol
+            List<RuntimeClientPlugin> runtimePlugins
     ) {
         this.settings = settings;
         this.model = model;
@@ -95,7 +91,6 @@ final class ServiceGenerator implements Runnable {
         this.service = service;
         this.integrations = integrations;
         this.runtimePlugins = runtimePlugins;
-        this.applicationProtocol = applicationProtocol;
         this.authSchemes = integrations.stream()
                 .flatMap(it -> it.getClientPlugins(model, service).stream())
                 .flatMap(it -> it.getAuthSchemeDefinitions().entrySet().stream())
@@ -261,12 +256,11 @@ final class ServiceGenerator implements Runnable {
                                         .map(this::generateClientMemberResolver)
                                         .toList()
                         ).compose(),
-                    "experimentalSerdeResolvers", !settings.useLegacySerde()? generateExperimentalSerdeResolvers() : emptyGoTemplate()
+                    "experimentalSerdeResolvers", generateExperimentalSerdeResolvers()
                 ));
     }
 
     private Writable generateExperimentalSerdeResolvers() {
-        ensureSupportedProtocol();
         return writer -> {
             writer.addImport(settings.getModuleName() + "/schemas", "schemas");
             writer.write("options.Protocol = $W", resolveDefaultProtocol());
@@ -274,11 +268,10 @@ final class ServiceGenerator implements Runnable {
     }
 
     private Writable resolveDefaultProtocol() {
-        Set<ShapeId> protocols = ServiceIndex.of(model).getProtocols(service).keySet();
-        var preferred = PROTOCOLS_BY_PRIORITY.stream()
-                .filter(protocols::contains)
-                .findFirst()
-                .get();
+        var preferred = settings.getProtocol();
+        if (preferred == null) {
+            return goTemplate("nil");
+        }
 
         var serviceSchemaRef = "schemas." + StringUtils.capitalize(service.getId().getName(service));
         if (preferred.equals(AwsJson1_0Trait.ID)) {
@@ -358,22 +351,18 @@ final class ServiceGenerator implements Runnable {
     }
 
     private Writable generateProtocolResolvers() {
-        ensureSupportedProtocol();
         return goTemplate("""
                 resolveAuthSchemeResolver(&options)
                 """);
     }
 
     private Writable generateProtocolFinalizers() {
-        ensureSupportedProtocol();
         return goTemplate("""
                 resolveAuthSchemes(&options)
                 """);
     }
 
     private void writeProtocolResolverImpls() {
-        ensureSupportedProtocol();
-
         var schemeMappings = ChainWritable.of(
                 ServiceIndex.of(model)
                         .getEffectiveAuthSchemes(service).keySet().stream()
@@ -795,16 +784,8 @@ final class ServiceGenerator implements Runnable {
     }
 
     private Writable generateNewStack() {
-        ensureSupportedProtocol();
         return goTemplate("stack := $T(opID, $T)",
                 SmithyGoDependency.SMITHY_MIDDLEWARE.func("NewStack"), SmithyGoDependency.SMITHY_HTTP_TRANSPORT.func("NewStackRequest"));
-    }
-
-    private void ensureSupportedProtocol() {
-        if (!applicationProtocol.isHttpProtocol()) {
-            throw new UnsupportedOperationException(
-                    "Protocols other than HTTP are not yet implemented: " + applicationProtocol);
-        }
     }
 
     private Stream<ConfigFieldResolver> getConfigResolvers(
@@ -851,7 +832,6 @@ final class ServiceGenerator implements Runnable {
     }
 
     private Writable generateAddProtocolFinalizerMiddleware() {
-        ensureSupportedProtocol();
         return goTemplate("""
                 func addProtocolFinalizerMiddlewares(stack $P, options $L, operation string) error {
                     $W

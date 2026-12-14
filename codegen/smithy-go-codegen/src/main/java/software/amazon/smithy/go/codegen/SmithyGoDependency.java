@@ -60,9 +60,7 @@ public final class SmithyGoDependency {
     public static final GoDependency SMITHY_REQUEST_COMPRESSION =
         smithy("private/requestcompression", "smithyrequestcompression");
     public static final GoDependency SMITHY_TIME = smithy("time", "smithytime");
-    public static final GoDependency SMITHY_HTTP_BINDING = smithy("encoding/httpbinding");
     public static final GoDependency SMITHY_JSON = smithy("encoding/json", "smithyjson");
-    public static final GoDependency SMITHY_XML = smithy("encoding/xml", "smithyxml");
     public static final GoDependency SMITHY_CBOR = smithy("encoding/cbor", "smithycbor");
     public static final GoDependency SMITHY_IO = smithy("io", "smithyio");
     public static final GoDependency SMITHY_LOGGING = smithy("logging");
@@ -73,7 +71,6 @@ public final class SmithyGoDependency {
     public static final GoDependency SMITHY_DOCUMENT = smithy("document", "smithydocument");
     public static final GoDependency SMITHY_PRELUDE = smithy("prelude", "smithyprelude");
     public static final GoDependency SMITHY_DOCUMENT_JSON = smithy("document/json", "smithydocumentjson");
-    public static final GoDependency SMITHY_DOCUMENT_CBOR = smithy("document/cbor", "smithydocumentcbor");
     public static final GoDependency SMITHY_SYNC = smithy("sync", "smithysync");
     public static final GoDependency SMITHY_EVENTSTREAM = smithy("eventstream", "eventstream");
     public static final GoDependency SMITHY_AUTH = smithy("auth", "smithyauth");

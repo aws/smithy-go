@@ -27,7 +27,6 @@ import software.amazon.smithy.go.codegen.GoCodegenContext;
 import software.amazon.smithy.go.codegen.GoStdlibTypes;
 import software.amazon.smithy.go.codegen.Writable;
 import software.amazon.smithy.go.codegen.integration.AuthSchemeDefinition;
-import software.amazon.smithy.go.codegen.integration.ProtocolGenerator;
 import software.amazon.smithy.go.codegen.SmithyGoDependency;
 import software.amazon.smithy.model.knowledge.ServiceIndex;
 import software.amazon.smithy.model.knowledge.TopDownIndex;
@@ -43,21 +42,11 @@ public class AuthSchemeResolverGenerator {
     public static final String DEFAULT_NAME = "defaultAuthSchemeResolver";
 
     private final GoCodegenContext ctx;
-    private final ProtocolGenerator.GenerationContext legacyContext;
     private final ServiceIndex serviceIndex;
     private final Map<ShapeId, AuthSchemeDefinition> schemeDefinitions;
 
     public AuthSchemeResolverGenerator(GoCodegenContext ctx) {
         this.ctx = ctx;
-        this.legacyContext = ProtocolGenerator.GenerationContext.builder()
-                .protocolName("")
-                .integrations(ctx.integrations())
-                .model(ctx.model())
-                .service(ctx.service())
-                .settings(ctx.settings())
-                .symbolProvider(ctx.symbolProvider())
-                .delegator((software.amazon.smithy.go.codegen.GoDelegator) ctx.writerDelegator())
-                .build();
         this.serviceIndex = ServiceIndex.of(ctx.model());
         this.schemeDefinitions = ctx.integrations().stream()
                 .flatMap(it -> it.getClientPlugins(ctx.model(), ctx.service()).stream())
@@ -172,7 +161,7 @@ public class AuthSchemeResolverGenerator {
                 .filter(it -> schemeDefinitions.containsKey(it.getKey()))
                 .forEach(it -> {
                     var definition = schemeDefinitions.get(it.getKey());
-                    options.add(definition.generateOperationOption(legacyContext, operation));
+                    options.add(definition.generateOperationOption(ctx, operation));
                 });
 
         return options.isEmpty()
@@ -197,7 +186,7 @@ public class AuthSchemeResolverGenerator {
                 .filter(it -> schemeDefinitions.containsKey(it.getKey()))
                 .forEach(it -> {
                     var definition = schemeDefinitions.get(it.getKey());
-                    options.add(definition.generateServiceOption(legacyContext, ctx.service()));
+                    options.add(definition.generateServiceOption(ctx, ctx.service()));
                 });
 
         return goTemplate("""
