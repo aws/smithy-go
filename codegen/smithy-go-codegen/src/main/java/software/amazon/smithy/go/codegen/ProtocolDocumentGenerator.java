@@ -226,10 +226,12 @@ public final class ProtocolDocumentGenerator {
     }
 
     /**
-     * Generates the internal document Go package for the service client. Documents are marshaled to and from JSON
-     * regardless of the service protocol.
+     * Generates the internal document Go package for the service client. The generated
+     * {@code MarshalSmithyDocument} and {@code UnmarshalSmithyDocument} methods encode through JSON. The schema serde
+     * JSON codecs call {@code MarshalSmithyDocument} to write a document member, and wrap a decoded document value
+     * with {@code NewDocumentUnmarshaler}.
      * <p>
-     * Generate a document marshaler type for marshaling documents to the service's protocol document format.
+     * Generate a document marshaler type that wraps a user-provided Go value.
      *
      * <pre>{@code
      * type documentMarshaler struct {
@@ -249,8 +251,7 @@ public final class ProtocolDocumentGenerator {
      * }
      * }</pre>
      * <p>
-     * Generate a document marshaler type for unmarshalling documents from the service's protocol response to a Go
-     * type.
+     * Generate a document unmarshaler type that wraps a document value from a service response.
      *
      * <pre>{@code
      * type documentUnmarshaler struct {
