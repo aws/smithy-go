@@ -238,6 +238,7 @@ func (d *Decoder) decodeJSONArray(tv []interface{}, rv reflect.Value) error {
 
 	switch rv.Kind() {
 	case reflect.Slice:
+		rv.SetLen(0)
 		// Make room for the slice elements if needed
 		if rv.IsNil() || rv.Cap() < len(tv) {
 			rv.Set(reflect.MakeSlice(rv.Type(), 0, len(tv)))

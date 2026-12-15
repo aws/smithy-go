@@ -1,6 +1,7 @@
 package json_test
 
 import (
+	stdjson "encoding/json"
 	"math/big"
 	"reflect"
 	"testing"
@@ -170,5 +171,43 @@ func cmpBigFloat() func(x big.Float, y big.Float) bool {
 func cmpBigInt() func(x big.Int, y big.Int) bool {
 	return func(x, y big.Int) bool {
 		return x.String() == y.String()
+	}
+}
+
+// TestDecoderArrayDestinationReused checks the public decode result against
+// literal values, including an empty list replacing a previous list.
+func TestDecoderArrayDestinationReused(t *testing.T) {
+	type names []string
+	type object struct{ Items []string }
+	cases := []struct {
+		name   string
+		input  []byte
+		target interface{}
+		want   interface{}
+	}{
+		{"existing slice empty array", []byte(`[]`), &[]string{"old", "tail"}, []string{}},
+		{"named slice empty array", []byte(`[]`), &names{"old"}, names{}},
+		{"nested struct empty array", []byte(`{"Items":[]}`), &object{Items: []string{"old"}}, object{Items: []string{}}},
+		{"nested slice empty array", []byte(`[[]]`), &[][]string{{"old"}}, [][]string{{}}},
+		{"nil slice empty array", []byte(`[]`), new([]string), []string{}},
+		{"existing empty slice", []byte(`[]`), &[]string{}, []string{}},
+		{"shorter array", []byte(`["new"]`), &[]string{"old", "tail"}, []string{"new"}},
+		{"growing array", []byte(`["a","b","c"]`), &[]string{"old"}, []string{"a", "b", "c"}},
+		{"null slice", []byte(`null`), &[]string{"old"}, []string(nil)},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var input interface{}
+			if err := stdjson.Unmarshal(tc.input, &input); err != nil {
+				t.Fatal(err)
+			}
+			if err := json.NewDecoder().DecodeJSONInterface(input, tc.target); err != nil {
+				t.Fatal(err)
+			}
+			got := reflect.ValueOf(tc.target).Elem().Interface()
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("decoded = %#v, want %#v", got, tc.want)
+			}
+		})
 	}
 }
