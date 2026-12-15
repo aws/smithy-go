@@ -1,0 +1,8 @@
+{
+    "id": "3a2c10a7-7fee-40d3-bda8-5c422d3b1dee",
+    "type": "bugfix",
+    "description": "Fix generated deserializers for flattened lists and maps discarding earlier elements when other members are interleaved between them in the response, e.g. S3 `ListObjectVersions` dropping `Version` elements that precede a `DeleteMarker`.",
+    "modules": [
+        "."
+    ]
+}
