@@ -1,0 +1,9 @@
+{
+    "id": "f910f018-e512-45c7-bbc4-83bac8df5db0",
+    "type": "bugfix",
+    "collapse": false,
+    "description": "Fix rounding errors when decoding single-precision CBOR timestamps in encoding/cbor.AsTime.",
+    "modules": [
+        "."
+    ]
+}
