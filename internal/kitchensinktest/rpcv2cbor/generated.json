@@ -1,0 +1,26 @@
+{
+    "dependencies": {
+        "github.com/aws/smithy-go": "v1.4.0"
+    },
+    "files": [
+        "api_client.go",
+        "api_op_GetItem.go",
+        "auth.go",
+        "common_serde.go",
+        "doc.go",
+        "endpoints.go",
+        "endpoints_test.go",
+        "generated.json",
+        "go.mod",
+        "options.go",
+        "schemas/schemas.go",
+        "type_registry.go",
+        "types/common_serde.go",
+        "types/errors.go",
+        "types/types.go",
+        "validators.go"
+    ],
+    "go": "1.24",
+    "module": "github.com/aws/smithy-go/internal/kitchensinktest/rpcv2cbor",
+    "unstable": false
+}

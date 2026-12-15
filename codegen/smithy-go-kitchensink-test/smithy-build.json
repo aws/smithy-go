@@ -1,0 +1,27 @@
+{
+    "version": "1.0",
+    "projections": {
+        "rpcv2cbor": {
+            "transforms": [
+                {
+                    "name": "includeServices",
+                    "args": {
+                        "services": ["smithy.go.kitchensinktest#KitchenSink"]
+                    }
+                },
+                {
+                    "name": "removeUnusedShapes"
+                }
+            ],
+            "plugins": {
+                "go-codegen": {
+                    "service": "smithy.go.kitchensinktest#KitchenSink",
+                    "module": "github.com/aws/smithy-go/internal/kitchensinktest/rpcv2cbor",
+                    "moduleVersion": "0.0.1",
+                    "generateGoMod": true,
+                    "goDirective": "1.24"
+                }
+            }
+        }
+    }
+}

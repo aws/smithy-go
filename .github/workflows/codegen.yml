@@ -42,3 +42,11 @@ jobs:
     - name: SDK Codegen
       run: cd codegen && ./gradlew clean build -Plog-tests
 
+    - name: Checked-in generated code is up to date
+      run: |
+        if [ -n "$(git status --porcelain)" ]; then
+          git status --short
+          git --no-pager diff
+          echo "The codegen build changed checked-in files: run './gradlew build' in codegen/ and commit the result"
+          exit 1
+        fi
