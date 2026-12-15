@@ -6,7 +6,6 @@ import software.amazon.smithy.go.codegen.GoCodegenContext;
 import software.amazon.smithy.go.codegen.GoWriter;
 import software.amazon.smithy.go.codegen.SchemaGenerator;
 import software.amazon.smithy.go.codegen.SmithyGoDependency;
-import software.amazon.smithy.go.codegen.UnsupportedShapeException;
 import software.amazon.smithy.go.codegen.Writable;
 import software.amazon.smithy.go.codegen.knowledge.GoPointableIndex;
 import software.amazon.smithy.go.codegen.trait.NoSerializeTrait;
@@ -99,6 +98,11 @@ public final class StructureSerializer implements Writable {
             case BLOB ->
                     writer.write("if $2L != nil { s.WriteBlob($1L, $2L) }", schemaName, ident);
 
+            case BIG_INTEGER ->
+                    writer.write("if $2L != nil { s.WriteBigInt($1L, $2L) }", schemaName, ident);
+            case BIG_DECIMAL ->
+                    writer.write("if $2L != nil { s.WriteBigDecimal($1L, $2L) }", schemaName, ident);
+
             case LIST, SET, MAP, UNION ->
                     writer.write("if $3L != nil { serialize$1L(s, $2L, $3L) }", target.getId().getName(), schemaName, ident);
             case STRUCTURE ->
@@ -108,9 +112,6 @@ public final class StructureSerializer implements Writable {
                 writer.write("if $2L != nil { s.WriteDocument($1L, &smithydocument.Opaque{Value: $2L}) }",
                         schemaName, ident);
             }
-
-            // FUTURE(602)
-            case BIG_INTEGER, BIG_DECIMAL -> throw new UnsupportedShapeException(target.getType());
 
             // invalid in this context
             case MEMBER, SERVICE, RESOURCE, OPERATION -> throw new CodegenException("invalid shape " + target.getType());

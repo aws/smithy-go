@@ -32,6 +32,7 @@ import software.amazon.smithy.model.shapes.StructureShape;
 import software.amazon.smithy.model.traits.ProtocolDefinitionTrait;
 import software.amazon.smithy.model.traits.Trait;
 import software.amazon.smithy.protocol.traits.Rpcv2CborTrait;
+import software.amazon.smithy.protocol.traits.Rpcv2JsonTrait;
 
 // Implements the protocol selection test cases in the rpcv2 CBOR SEP (protocol-selection_smithy-rpc-v2.md).
 public class ResolveProtocolTest {
@@ -48,6 +49,7 @@ public class ResolveProtocolTest {
         var pd = ProtocolDefinitionTrait.builder().build();
         return Model.builder()
                 .addShape(StructureShape.builder().id(Rpcv2CborTrait.ID).addTrait(pd).build())
+                .addShape(StructureShape.builder().id(Rpcv2JsonTrait.ID).addTrait(pd).build())
                 .addShape(StructureShape.builder().id(AwsJson1_0Trait.ID).addTrait(pd).build())
                 .addShape(StructureShape.builder().id(AwsJson1_1Trait.ID).addTrait(pd).build())
                 .addShape(StructureShape.builder().id(RestJson1Trait.ID).addTrait(pd).build())
@@ -110,5 +112,16 @@ public class ResolveProtocolTest {
 
         var protocol = new GoSettings().resolveServiceProtocol(ServiceIndex.of(model), service);
         assertThat(protocol, equalTo(AwsQueryTrait.ID));
+    }
+
+    @Test
+    public void testResolveRpcv2Json() {
+        var service = buildTestService(
+                Rpcv2JsonTrait.builder().build(),
+                AwsJson1_0Trait.builder().build());
+        var model = buildTestModel(service);
+
+        var protocol = new GoSettings().resolveServiceProtocol(ServiceIndex.of(model), service);
+        assertThat(protocol, equalTo(Rpcv2JsonTrait.ID));
     }
 }
