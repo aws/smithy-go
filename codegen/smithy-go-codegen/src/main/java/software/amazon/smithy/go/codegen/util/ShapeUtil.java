@@ -25,12 +25,14 @@ import software.amazon.smithy.model.shapes.CollectionShape;
 import software.amazon.smithy.model.shapes.IntegerShape;
 import software.amazon.smithy.model.shapes.ListShape;
 import software.amazon.smithy.model.shapes.MapShape;
+import software.amazon.smithy.model.shapes.MemberShape;
 import software.amazon.smithy.model.shapes.Shape;
 import software.amazon.smithy.model.shapes.ShapeType;
 import software.amazon.smithy.model.shapes.StringShape;
 import software.amazon.smithy.model.shapes.StructureShape;
 import software.amazon.smithy.model.traits.EnumTrait;
 import software.amazon.smithy.model.traits.UnitTypeTrait;
+import software.amazon.smithy.model.traits.XmlFlattenedTrait;
 
 public final class ShapeUtil {
     public static final StringShape STRING_SHAPE = StringShape.builder()
@@ -88,5 +90,14 @@ public final class ShapeUtil {
     public static boolean isEnum(Shape shape) {
         return shape.getType() == ShapeType.ENUM
                 || (shape.getType() == ShapeType.STRING && shape.hasTrait(EnumTrait.class));
+    }
+
+    // A flattened list or map is spread across its parent's elements, and
+    // other members can sit between the pieces. The deserializer for the shape
+    // runs once per piece, so it must add to what is already there.
+    public static boolean isTargetOfXmlFlattened(Model model, Shape shape) {
+        return model.getMemberShapesWithTrait(XmlFlattenedTrait.class).stream()
+                .map(MemberShape::getTarget)
+                .anyMatch(shape.getId()::equals);
     }
 }

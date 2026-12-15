@@ -43,7 +43,7 @@ public class ListDeserializer implements Writable {
         // but don't mark it as such from breaking
         writer.writeGoTemplate("""
                 func deserialize$shapeName:L(d smithy.ShapeDeserializer, s *smithy.Schema, v *$symbol:T) error {
-                    *v = make($symbol:T, 0)
+                    $init:W
                     var vv $memberSymbol:T
                     return smithy.ReadList(d, s, func() error {
                         if isNil, err := d.ReadNil(s.ListMember()); err != nil {
@@ -65,6 +65,7 @@ public class ListDeserializer implements Writable {
                 """, Map.of(
                 "shapeName", shape.getId().getName(),
                 "symbol", ctx.symbolProvider().toSymbol(shape),
+                "init", renderInit(),
                 "memberSymbol", switch (member.getType()) {
                     case STRING, ENUM -> ShapeUtil.isEnum(member)
                             ? GoUniverseTypes.String : ctx.symbolProvider().toSymbol(member);
@@ -82,7 +83,7 @@ public class ListDeserializer implements Writable {
     private void renderSparse(GoWriter writer) {
         writer.writeGoTemplate("""
                 func deserialize$shapeName:L(d smithy.ShapeDeserializer, s *smithy.Schema, v *$symbol:T) error {
-                    *v = make($symbol:T, 0)
+                    $init:W
                     return smithy.ReadList(d, s, func() error {
                         if isNil, err := d.ReadNil(s.ListMember()); err != nil {
                             return err
@@ -106,6 +107,7 @@ public class ListDeserializer implements Writable {
                 """, Map.of(
                 "shapeName", shape.getId().getName(),
                 "symbol", ctx.symbolProvider().toSymbol(shape),
+                "init", renderInit(),
                 "memberSymbol", switch (member.getType()) {
                     case STRING, ENUM -> ShapeUtil.isEnum(member)
                             ? GoUniverseTypes.String : ctx.symbolProvider().toSymbol(member);
@@ -222,5 +224,17 @@ public class ListDeserializer implements Writable {
             case MEMBER, OPERATION, RESOURCE, SERVICE ->
                     throw new CodegenException("invalid shape type " + shape.getType());
         };
+    }
+
+    private Writable renderInit() {
+        var make = goTemplate("*v = make($T, 0)", ctx.symbolProvider().toSymbol(shape));
+        if (!ShapeUtil.isTargetOfXmlFlattened(ctx.model(), shape)) {
+            return make;
+        }
+
+        return goTemplate("""
+                if *v == nil {
+                    $W
+                }""", make);
     }
 }

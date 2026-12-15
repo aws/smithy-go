@@ -42,7 +42,7 @@ public class MapDeserializer implements Writable {
     private void renderDense(GoWriter writer) {
         writer.writeGoTemplate("""
                 func deserialize$shapeName:L(d smithy.ShapeDeserializer, s *smithy.Schema, v *$symbol:T) error {
-                    *v = make($symbol:T)
+                    $init:W
                     var vv $valueSymbol:T
                     return smithy.ReadMap(d, s, func(k string) error {
                         if isNil, err := d.ReadNil(s.MapValue()); err != nil {
@@ -64,6 +64,7 @@ public class MapDeserializer implements Writable {
                 """, Map.of(
                 "shapeName", shape.getId().getName(),
                 "symbol", ctx.symbolProvider().toSymbol(shape),
+                "init", renderInit(),
                 "valueSymbol", switch (value.getType()) {
                     case STRING, ENUM -> ShapeUtil.isEnum(value)
                             ? GoUniverseTypes.String : ctx.symbolProvider().toSymbol(value);
@@ -81,7 +82,7 @@ public class MapDeserializer implements Writable {
     private void renderSparse(GoWriter writer) {
         writer.writeGoTemplate("""
                 func deserialize$shapeName:L(d smithy.ShapeDeserializer, s *smithy.Schema, v *$symbol:T) error {
-                    *v = make($symbol:T)
+                    $init:W
                     return smithy.ReadMap(d, s, func(k string) error {
                         if isNil, err := d.ReadNil(s.MapValue()); err != nil {
                             return err
@@ -105,6 +106,7 @@ public class MapDeserializer implements Writable {
                 """, Map.of(
                 "shapeName", shape.getId().getName(),
                 "symbol", ctx.symbolProvider().toSymbol(shape),
+                "init", renderInit(),
                 "valueSymbol", switch (value.getType()) {
                     case STRING, ENUM -> ShapeUtil.isEnum(value)
                             ? GoUniverseTypes.String : ctx.symbolProvider().toSymbol(value);
@@ -224,5 +226,17 @@ public class MapDeserializer implements Writable {
             case MEMBER, OPERATION, RESOURCE, SERVICE ->
                     throw new CodegenException("invalid shape type " + value.getType());
         };
+    }
+
+    private Writable renderInit() {
+        var make = goTemplate("*v = make($T)", ctx.symbolProvider().toSymbol(shape));
+        if (!ShapeUtil.isTargetOfXmlFlattened(ctx.model(), shape)) {
+            return make;
+        }
+
+        return goTemplate("""
+                if *v == nil {
+                    $W
+                }""", make);
     }
 }
