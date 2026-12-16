@@ -1,3 +1,7 @@
+# v1.2.3 (2026-12-16)
+
+* **Dependency Update**: Bump minimum Go version to 1.25.
+
 # v1.2.2 (2026-11-09)
 
 * **Bug Fix**: Sort canonical query parameters after URI-encoding them, as required by SigV4.

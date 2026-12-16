@@ -3,7 +3,7 @@ module github.com/aws/smithy-go/metrics/smithyotelmetrics
 go 1.25
 
 require (
-	github.com/aws/smithy-go v1.31.0
+	github.com/aws/smithy-go v1.31.1
 	go.opentelemetry.io/otel v1.29.0
 	go.opentelemetry.io/otel/metric v1.29.0
 )
