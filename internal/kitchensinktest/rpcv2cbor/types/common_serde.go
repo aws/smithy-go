@@ -14,7 +14,71 @@ func serializeTagList(s smithy.ShapeSerializer, schema *smithy.Schema, v []strin
 	s.CloseList()
 }
 
+func serializeWidgetImpairmentList(s smithy.ShapeSerializer, schema *smithy.Schema, v []*string) {
+	s.WriteList(schema)
+	for _, vv := range v {
+		if vv != nil {
+			s.WriteString(schema.ListMember(), *vv)
+		} else {
+			s.WriteNil(schema.ListMember())
+		}
+	}
+	s.CloseList()
+}
+
+func serializeWidgetReasonList(s smithy.ShapeSerializer, schema *smithy.Schema, v []string) {
+	s.WriteList(schema)
+	for _, vv := range v {
+		s.WriteString(schema.ListMember(), string(vv))
+	}
+	s.CloseList()
+}
+
 func deserializeTagList(d smithy.ShapeDeserializer, s *smithy.Schema, v *[]string) error {
+	*v = make([]string, 0)
+	var vv string
+	return smithy.ReadList(d, s, func() error {
+		if isNil, err := d.ReadNil(s.ListMember()); err != nil {
+			return err
+		} else if isNil {
+			var zero string
+			*v = append(*v, zero)
+			return nil
+		}
+
+		if err := d.ReadString(s.ListMember(), &vv); err != nil {
+			return err
+		}
+
+		*v = append(*v, vv)
+		return nil
+	})
+}
+
+func deserializeWidgetImpairmentList(d smithy.ShapeDeserializer, s *smithy.Schema, v *[]*string) error {
+	*v = make([]*string, 0)
+	return smithy.ReadList(d, s, func() error {
+		if isNil, err := d.ReadNil(s.ListMember()); err != nil {
+			return err
+		} else if isNil {
+			*v = append(*v, nil)
+			return nil
+		}
+
+		// vv must be declared per-element for sparse since we
+		// are taking its pointer
+		var vv string
+
+		if err := d.ReadString(s.ListMember(), &vv); err != nil {
+			return err
+		}
+
+		*v = append(*v, &vv)
+		return nil
+	})
+}
+
+func deserializeWidgetReasonList(d smithy.ShapeDeserializer, s *smithy.Schema, v *[]string) error {
 	*v = make([]string, 0)
 	var vv string
 	return smithy.ReadList(d, s, func() error {
