@@ -1,6 +1,6 @@
 module github.com/aws/smithy-go/aws-http-auth-schemes
 
-go 1.24
+go 1.25
 
 require (
 	github.com/aws/smithy-go v1.31.0

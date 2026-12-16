@@ -27,7 +27,7 @@ import software.amazon.smithy.utils.SmithyBuilder;
 
 public final class GoModuleInfo {
 
-    public static final String DEFAULT_GO_DIRECTIVE = "1.24";
+    public static final String DEFAULT_GO_DIRECTIVE = "1.25";
 
     private List<SymbolDependency> dependencies;
 
