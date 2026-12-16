@@ -44,4 +44,118 @@ func (v *ItemDetails) Deserialize(d smithy.ShapeDeserializer) error {
 	})
 }
 
+type WidgetAttribute struct {
+	State *string
+
+	noSmithyDocumentSerde
+}
+
+func (v *WidgetAttribute) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.WidgetAttribute)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *WidgetAttribute) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.State != nil {
+		s.WriteString(schemas.WidgetAttribute_state, *v.State)
+	}
+}
+func (v *WidgetAttribute) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.WidgetAttribute, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.WidgetAttribute_state:
+			v.State = new(string)
+			return d.ReadString(schemas.WidgetAttribute_state, v.State)
+		}
+		return nil
+	})
+}
+
+type WidgetComponent struct {
+	MinReplicas *int32
+
+	Name *string
+
+	Replicas []WidgetReplica
+
+	State *string
+
+	Tags []string
+
+	noSmithyDocumentSerde
+}
+
+func (v *WidgetComponent) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.WidgetComponent)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *WidgetComponent) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.MinReplicas != nil {
+		s.WriteInt32(schemas.WidgetComponent_minReplicas, *v.MinReplicas)
+	}
+	if v.Name != nil {
+		s.WriteString(schemas.WidgetComponent_name, *v.Name)
+	}
+	if v.Replicas != nil {
+		serializeWidgetReplicaList(s, schemas.WidgetComponent_replicas, v.Replicas)
+	}
+	if v.State != nil {
+		s.WriteString(schemas.WidgetComponent_state, *v.State)
+	}
+	if v.Tags != nil {
+		serializeWidgetTagList(s, schemas.WidgetComponent_tags, v.Tags)
+	}
+}
+func (v *WidgetComponent) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.WidgetComponent, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.WidgetComponent_minReplicas:
+			v.MinReplicas = new(int32)
+			return d.ReadInt32(schemas.WidgetComponent_minReplicas, v.MinReplicas)
+		case schemas.WidgetComponent_name:
+			v.Name = new(string)
+			return d.ReadString(schemas.WidgetComponent_name, v.Name)
+		case schemas.WidgetComponent_replicas:
+			return deserializeWidgetReplicaList(d, schemas.WidgetComponent_replicas, &v.Replicas)
+		case schemas.WidgetComponent_state:
+			v.State = new(string)
+			return d.ReadString(schemas.WidgetComponent_state, v.State)
+		case schemas.WidgetComponent_tags:
+			return deserializeWidgetTagList(d, schemas.WidgetComponent_tags, &v.Tags)
+		}
+		return nil
+	})
+}
+
+type WidgetReplica struct {
+	State *string
+
+	noSmithyDocumentSerde
+}
+
+func (v *WidgetReplica) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.WidgetReplica)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *WidgetReplica) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.State != nil {
+		s.WriteString(schemas.WidgetReplica_state, *v.State)
+	}
+}
+func (v *WidgetReplica) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.WidgetReplica, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.WidgetReplica_state:
+			v.State = new(string)
+			return d.ReadString(schemas.WidgetReplica_state, v.State)
+		}
+		return nil
+	})
+}
+
 type noSmithyDocumentSerde = smithydocument.NoSerde
