@@ -12,8 +12,10 @@ so tests always run against the smithy-go runtime and codegen in this tree.
 |-------------|-------------------------------|
 | `rpcv2cbor` | `smithy.protocols#rpcv2Cbor`  |
 
-Everything in a module directory except `*_test.go` files and `testdata/` is
-generated. Don't edit it by hand.
+The files listed in a module's `generated.json` are generated; don't edit them
+by hand. The codegen build replaces only those, so hand-written `*_test.go`
+files, `testdata/` and the files the release tooling maintains
+(`go_module_metadata.go`, the `require` versions in `go.mod`) are kept.
 
 ## How it runs
 
