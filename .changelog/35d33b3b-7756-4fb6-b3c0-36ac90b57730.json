@@ -1,0 +1,9 @@
+{
+    "id": "35d33b3b-7756-4fb6-b3c0-36ac90b57730",
+    "type": "bugfix",
+    "collapse": false,
+    "description": "Clear reused slices when decoding empty JSON document arrays.",
+    "modules": [
+        "."
+    ]
+}
