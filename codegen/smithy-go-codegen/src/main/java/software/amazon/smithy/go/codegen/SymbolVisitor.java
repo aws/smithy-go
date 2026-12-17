@@ -128,6 +128,8 @@ public final class SymbolVisitor implements SymbolProvider, ShapeVisitor<Symbol>
                 .put("Unwrap", "Unwrap_")
                 .put("Error", "Error_")
                 .put("ErrorCodeOverride", "ErrorCodeOverride_")
+                // Schema accessor rendered on errors.
+                .put("SmithySchema", "SmithySchema_")
                 .build();
 
         errorMemberEscaper = ReservedWordSymbolProvider.builder()

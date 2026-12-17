@@ -241,6 +241,8 @@ public final class StructureGenerator implements Runnable {
         }
         writer.write("func (e *$L) ErrorFault() smithy.ErrorFault { return $L }", structureSymbol.getName(), fault);
 
+        renderSmithySchema(structureSymbol);
+
         // Error shapes also get a serializer (in addition to the
         // deserializer) so modeled-error response wire fixtures can be
         // produced from a typed error value for response snapshot testing.
@@ -258,5 +260,24 @@ public final class StructureGenerator implements Runnable {
         }
 
         return shape.getId().getName(service);
+    }
+
+    /**
+     * Renders {@code SmithySchema() *smithy.Schema}, which returns the error
+     * shape's generated schema so that its traits, such as
+     * {@code smithy.api#retryable}, can be read at runtime.
+     *
+     * <p>The method name is reserved for error members in {@link SymbolVisitor},
+     * so a member named {@code SmithySchema} is escaped rather than colliding
+     * with it.
+     */
+    private void renderSmithySchema(Symbol structureSymbol) {
+        writer.addImport(ctx.settings().getModuleName() + "/schemas", "schemas");
+        writer.writeGoTemplate("""
+                // SmithySchema returns the schema of the error's shape.
+                func (e *$name:L) SmithySchema() *smithy.Schema { return $schema:L }
+                """, Map.of(
+                "name", structureSymbol.getName(),
+                "schema", SchemaGenerator.getSchemaRef(shape, service)));
     }
 }
