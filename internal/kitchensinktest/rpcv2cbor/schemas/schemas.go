@@ -11,6 +11,7 @@ const ns = "smithy.go.kitchensinktest"
 
 const (
 	kx = smithy.ShapeTypeDouble
+	ke = smithy.ShapeTypeEnum
 	ki = smithy.ShapeTypeInteger
 	kL = smithy.ShapeTypeList
 	kM = smithy.ShapeTypeMap
@@ -33,26 +34,53 @@ func f(member string, id *smithy.ShapeName, ms *smithy.SchemaMembers, ts *smithy
 
 func l(list ...*smithy.Schema) smithy.SchemaMembers { return smithy.SchemaMembers{List: list} }
 
-var e9wAJ,
+var exBEG,
+	e9wAJ,
 	eyFcz,
 	ehv3r, eAo2R, e3s5C,
 	eH5Zd, eBTJk, eHyKJ,
 	eMVrs, eZq2G, ek1c1,
 	evT8A, euvtv,
+	e9hxi, erc3q,
+	eeLy4, epK53, eGKBk,
+	eIeBx, ePeU1, e4L9q, eQM4F, eKRXQ, eccoC,
+	elMl2, e8fu8,
+	emiAp, evtuK,
+	ejmsr, emxHj,
+	eloYs, e82yX,
+	erxV3, e9P9F,
+	ep4UG, eJ8UE, eYwc7, efisn, esN41, eXPYo,
+	e1x9r, e0Nq4,
+	eXnYz,
+	eeUPm, eGz2A, eobJs, eCzqr, eAFtp, eGJnN,
 	euooE, eh7lW,
 	eFKOB, ezrze, eVXSq, e5E2U, ehFLG, exDIt, eC8BQ smithy.SchemaExtensions
 
+var ixBEG = n("DescribeWidget")
 var i9wAJ = n("GetItem")
 var iyFcz = n("KitchenSink")
 var ihv3r = n("AttributeMap")
 var iH5Zd = n("ItemDetails")
 var iMVrs = n("ItemNotFound")
 var ivT8A = n("TagList")
+var i9hxi = n("WidgetAttribute")
+var ieLy4 = n("WidgetAttributeMap")
+var iIeBx = n("WidgetComponent")
+var ilMl2 = n("WidgetComponentList")
+var imiAp = n("WidgetFailed")
+var ijmsr = n("WidgetReasonList")
+var iloYs = n("WidgetReplica")
+var irxV3 = n("WidgetReplicaList")
+var ip4UG = n("WidgetStatus")
+var i1x9r = n("WidgetTagList")
+var iXnYz = n("DescribeWidgetInput")
+var ieUPm = n("DescribeWidgetOutput")
 var iuooE = n("GetItemInput")
 var iFKOB = n("GetItemOutput")
 var pString = p("String")
 var pDouble = p("Double")
 var pInteger = p("Integer")
+var pUnit = p("Unit")
 
 var t1 = smithy.TraitSet{Other: []smithy.Trait{&smithytraits.Error{Type: "client"}}}
 
@@ -60,9 +88,21 @@ var mhv3r = l(&sAo2R, &s3s5C)
 var mH5Zd = l(&sBTJk, &sHyKJ)
 var mMVrs = l(&sZq2G, &sk1c1)
 var mvT8A = l(&suvtv)
+var m9hxi = l(&src3q)
+var meLy4 = l(&spK53, &sGKBk)
+var mIeBx = l(&sPeU1, &s4L9q, &sQM4F, &sKRXQ, &sccoC)
+var mlMl2 = l(&s8fu8)
+var mmiAp = l(&svtuK)
+var mjmsr = l(&smxHj)
+var mloYs = l(&s82yX)
+var mrxV3 = l(&s9P9F)
+var mp4UG = l(&sJ8UE, &sYwc7, &sfisn, &ssN41, &sXPYo)
+var m1x9r = l(&s0Nq4)
+var meUPm = l(&sGz2A, &sobJs, &sCzqr, &sAFtp, &sGJnN)
 var muooE = l(&sh7lW)
 var mFKOB = l(&szrze, &sVXSq, &s5E2U, &shFLG, &sxDIt, &sC8BQ)
 
+var sxBEG = s(&ixBEG, nil, nil, kO, &exBEG)
 var s9wAJ = s(&i9wAJ, nil, nil, kO, &e9wAJ)
 var syFcz = s(&iyFcz, nil, nil, kV, &eyFcz)
 var shv3r = s(&ihv3r, &mhv3r, nil, kM, &ehv3r)
@@ -76,6 +116,42 @@ var sZq2G = f("message", &pString, nil, nil, ks, &eZq2G)
 var sk1c1 = f("id", &pString, nil, nil, ks, &ek1c1)
 var svT8A = s(&ivT8A, &mvT8A, nil, kL, &evT8A)
 var suvtv = f("member", &pString, nil, nil, ks, &euvtv)
+var s9hxi = s(&i9hxi, &m9hxi, nil, kT, &e9hxi)
+var src3q = f("state", &pString, nil, nil, ks, &erc3q)
+var seLy4 = s(&ieLy4, &meLy4, nil, kM, &eeLy4)
+var spK53 = f("key", &pString, nil, nil, ks, &epK53)
+var sGKBk = f("value", &i9hxi, &m9hxi, nil, kT, &eGKBk)
+var sIeBx = s(&iIeBx, &mIeBx, nil, kT, &eIeBx)
+var sPeU1 = f("name", &pString, nil, nil, ks, &ePeU1)
+var s4L9q = f("state", &pString, nil, nil, ks, &e4L9q)
+var sQM4F = f("minReplicas", &pInteger, nil, nil, ki, &eQM4F)
+var sKRXQ = f("replicas", &irxV3, &mrxV3, nil, kL, &eKRXQ)
+var sccoC = f("tags", &i1x9r, &m1x9r, nil, kL, &eccoC)
+var slMl2 = s(&ilMl2, &mlMl2, nil, kL, &elMl2)
+var s8fu8 = f("member", &iIeBx, &mIeBx, nil, kT, &e8fu8)
+var smiAp = s(&imiAp, &mmiAp, &t1, kT, &emiAp)
+var svtuK = f("message", &pString, nil, nil, ks, &evtuK)
+var sjmsr = s(&ijmsr, &mjmsr, nil, kL, &ejmsr)
+var smxHj = f("member", &pString, nil, nil, ks, &emxHj)
+var sloYs = s(&iloYs, &mloYs, nil, kT, &eloYs)
+var s82yX = f("state", &pString, nil, nil, ks, &e82yX)
+var srxV3 = s(&irxV3, &mrxV3, nil, kL, &erxV3)
+var s9P9F = f("member", &iloYs, &mloYs, nil, kT, &e9P9F)
+var sp4UG = s(&ip4UG, &mp4UG, nil, ke, &ep4UG)
+var sJ8UE = f("READY", &pUnit, nil, nil, kT, &eJ8UE)
+var sYwc7 = f("UPDATING", &pUnit, nil, nil, kT, &eYwc7)
+var sfisn = f("FAILED", &pUnit, nil, nil, kT, &efisn)
+var ssN41 = f("DEGRADED", &pUnit, nil, nil, kT, &esN41)
+var sXPYo = f("DELETED", &pUnit, nil, nil, kT, &eXPYo)
+var s1x9r = s(&i1x9r, &m1x9r, nil, kL, &e1x9r)
+var s0Nq4 = f("member", &pString, nil, nil, ks, &e0Nq4)
+var sXnYz = s(&iXnYz, nil, nil, kT, &eXnYz)
+var seUPm = s(&ieUPm, &meUPm, nil, kT, &eeUPm)
+var sGz2A = f("status", &ip4UG, &mp4UG, nil, ke, &eGz2A)
+var sobJs = f("statusReason", &pString, nil, nil, ks, &eobJs)
+var sCzqr = f("reasons", &ijmsr, &mjmsr, nil, kL, &eCzqr)
+var sAFtp = f("components", &ilMl2, &mlMl2, nil, kL, &eAFtp)
+var sGJnN = f("attributes", &ieLy4, &meLy4, nil, kM, &eGJnN)
 var suooE = s(&iuooE, &muooE, nil, kT, &euooE)
 var sh7lW = f("id", &pString, nil, nil, ks, &eh7lW)
 var sFKOB = s(&iFKOB, &mFKOB, nil, kT, &eFKOB)
@@ -85,6 +161,8 @@ var s5E2U = f("count", &pInteger, nil, nil, ki, &e5E2U)
 var shFLG = f("tags", &ivT8A, &mvT8A, nil, kL, &ehFLG)
 var sxDIt = f("attributes", &ihv3r, &mhv3r, nil, kM, &exDIt)
 var sC8BQ = f("details", &iH5Zd, &mH5Zd, nil, kT, &eC8BQ)
+
+var DescribeWidget = &sxBEG
 
 var GetItem = &s9wAJ
 
@@ -104,6 +182,54 @@ var ItemNotFound_id = &sk1c1
 
 var _TagList = &svT8A
 var _TagList_member = &suvtv
+
+var WidgetAttribute = &s9hxi
+var WidgetAttribute_state = &src3q
+
+var _WidgetAttributeMap = &seLy4
+var _WidgetAttributeMap_key = &spK53
+var _WidgetAttributeMap_value = &sGKBk
+
+var WidgetComponent = &sIeBx
+var WidgetComponent_name = &sPeU1
+var WidgetComponent_state = &s4L9q
+var WidgetComponent_minReplicas = &sQM4F
+var WidgetComponent_replicas = &sKRXQ
+var WidgetComponent_tags = &sccoC
+
+var _WidgetComponentList = &slMl2
+var _WidgetComponentList_member = &s8fu8
+
+var WidgetFailed = &smiAp
+var WidgetFailed_message = &svtuK
+
+var _WidgetReasonList = &sjmsr
+var _WidgetReasonList_member = &smxHj
+
+var WidgetReplica = &sloYs
+var WidgetReplica_state = &s82yX
+
+var _WidgetReplicaList = &srxV3
+var _WidgetReplicaList_member = &s9P9F
+
+var WidgetStatus = &sp4UG
+var WidgetStatus_READY = &sJ8UE
+var WidgetStatus_UPDATING = &sYwc7
+var WidgetStatus_FAILED = &sfisn
+var WidgetStatus_DEGRADED = &ssN41
+var WidgetStatus_DELETED = &sXPYo
+
+var _WidgetTagList = &s1x9r
+var _WidgetTagList_member = &s0Nq4
+
+var DescribeWidgetInput = &sXnYz
+
+var DescribeWidgetOutput = &seUPm
+var DescribeWidgetOutput_status = &sGz2A
+var DescribeWidgetOutput_statusReason = &sobJs
+var DescribeWidgetOutput_reasons = &sCzqr
+var DescribeWidgetOutput_components = &sAFtp
+var DescribeWidgetOutput_attributes = &sGJnN
 
 var GetItemInput = &suooE
 var GetItemInput_id = &sh7lW
