@@ -416,6 +416,22 @@ func TestAsTime(t *testing.T) {
 			In:     &Tag{ID: 1, Value: Float32(3.997)},
 			Expect: time.UnixMilli(3997),
 		},
+		"float32 whole seconds": {
+			In:     &Tag{ID: 1, Value: Float32(1_700_000_000)},
+			Expect: time.Unix(1_700_000_000, 0),
+		},
+		"float32 before epoch": {
+			In:     &Tag{ID: 1, Value: Float32(-1_700_000_000)},
+			Expect: time.Unix(-1_700_000_000, 0),
+		},
+		"float32 fractional seconds": {
+			In:     &Tag{ID: 1, Value: Float32(32768.125)},
+			Expect: time.UnixMilli(32768125),
+		},
+		"float32 truncate sub-millisecond fraction": {
+			In:     &Tag{ID: 1, Value: Float32(-32768.015625)},
+			Expect: time.UnixMilli(-32768015),
+		},
 		"float64": {
 			In:     &Tag{ID: 1, Value: Float64(3.997)},
 			Expect: time.UnixMilli(3997),
