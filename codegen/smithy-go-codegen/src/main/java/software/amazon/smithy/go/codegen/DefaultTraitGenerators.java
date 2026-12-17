@@ -24,6 +24,7 @@ import software.amazon.smithy.model.traits.HttpResponseCodeTrait;
 import software.amazon.smithy.model.traits.HttpTrait;
 import software.amazon.smithy.model.traits.JsonNameTrait;
 import software.amazon.smithy.model.traits.MediaTypeTrait;
+import software.amazon.smithy.model.traits.RetryableTrait;
 import software.amazon.smithy.model.traits.SensitiveTrait;
 import software.amazon.smithy.model.traits.StreamingTrait;
 import software.amazon.smithy.model.traits.TimestampFormatTrait;
@@ -110,6 +111,10 @@ public class DefaultTraitGenerators {
                 "Type", ErrorTrait::getValue));
         GENERATORS.put(HttpErrorTrait.ID, new SimpleTraitGenerator<>(SMITHY_TRAITS.struct("HTTPError"),
                 "Code", HttpErrorTrait::getCode));
+
+        // Retry behavior
+        GENERATORS.put(RetryableTrait.ID, new SimpleTraitGenerator<>(SMITHY_TRAITS.struct("Retryable"),
+                "Throttling", RetryableTrait::getThrottling));
 
         // Endpoint Traits
         GENERATORS.put(HostLabelTrait.ID, new SimpleTraitGenerator<>(SMITHY_TRAITS.struct("HostLabel")));
