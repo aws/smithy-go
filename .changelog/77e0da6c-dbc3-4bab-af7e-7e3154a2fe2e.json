@@ -1,9 +1,0 @@
-{
-    "id": "77e0da6c-dbc3-4bab-af7e-7e3154a2fe2e",
-    "type": "bugfix",
-    "collapse": true,
-    "description": "WriteTo on a closed request body now returns a nil error instead of io.EOF.",
-    "modules": [
-        "."
-    ]
-}

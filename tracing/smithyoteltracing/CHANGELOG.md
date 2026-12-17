@@ -1,3 +1,7 @@
+# v1.0.48 (2026-12-17)
+
+* **Dependency Update**: Updated to the latest SDK module versions
+
 # v1.0.47 (2026-12-16)
 
 * **Dependency Update**: Bump minimum Go version to 1.25.
