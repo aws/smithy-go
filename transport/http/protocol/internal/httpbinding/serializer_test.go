@@ -258,3 +258,76 @@ func TestSerializeBignumBindings_NilMantissa(t *testing.T) {
 		t.Error("SerializationError() = nil, want nil Mantissa error")
 	}
 }
+
+// labelSchema models an S3-style input whose path is "/{Bucket}/{Key+}".
+func labelSchema() *smithy.Schema {
+	in := smithy.NewSchema(smithy.ShapeID{Namespace: "test", Name: "LabelInput"}, smithy.ShapeTypeStructure, 2,
+		&traits.HTTP{Method: "GET", URI: "/{Bucket}/{Key+}"})
+	in.AddMember("Bucket", prelude.String, &traits.HTTPLabel{})
+	in.AddMember("Key", prelude.String, &traits.HTTPLabel{})
+	return in
+}
+
+// An empty label is rejected rather than collapsing the path, which would turn
+// e.g. an S3 object operation ("/bucket/key") into a bucket operation
+// ("/bucket/").
+func TestSerializeLabel(t *testing.T) {
+	cases := map[string]struct {
+		bucket, key string
+		wantErr     string
+		wantPath    string
+	}{
+		"non-empty": {
+			bucket:   "bucket",
+			key:      "a/b c.txt",
+			wantPath: "/bucket/a/b%20c.txt",
+		},
+		"empty greedy label": {
+			bucket:  "bucket",
+			key:     "",
+			wantErr: "input member Key must not be empty",
+		},
+		"empty label": {
+			bucket:  "",
+			key:     "key",
+			wantErr: "input member Bucket must not be empty",
+		},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			in := labelSchema()
+			req := smithyhttp.NewStackRequest().(*smithyhttp.Request)
+			s, err := NewShapeSerializer(in, req, internaljson.NewShapeSerializer())
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			s.WriteStruct(in)
+			s.WriteString(in.Member("Bucket"), c.bucket)
+			s.WriteString(in.Member("Key"), c.key)
+			s.CloseStruct()
+
+			err = s.SerializationError()
+			if c.wantErr != "" {
+				if err == nil {
+					t.Fatalf("expected error %q, got none", c.wantErr)
+				}
+				if got := err.Error(); got != c.wantErr {
+					t.Errorf("error: got %q, want %q", got, c.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("expect no error, got %v", err)
+			}
+
+			if err := s.Build(nil, "application/json"); err != nil {
+				t.Fatal(err)
+			}
+			built := req.Build(context.Background())
+			if got := built.URL.EscapedPath(); got != c.wantPath {
+				t.Errorf("path: got %q, want %q", got, c.wantPath)
+			}
+		})
+	}
+}
