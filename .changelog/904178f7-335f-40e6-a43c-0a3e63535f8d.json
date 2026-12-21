@@ -1,9 +1,0 @@
-{
-    "id": "904178f7-335f-40e6-a43c-0a3e63535f8d",
-    "type": "feature",
-    "description": "Generate a SmithySchema method on modeled error types that returns the error's schema, and include the smithy.api#retryable trait (traits.Retryable) in generated schemas.",
-    "collapse": false,
-    "modules": [
-        "."
-    ]
-}

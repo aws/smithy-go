@@ -1,9 +1,0 @@
-{
-    "id": "b18530d0-2e6c-4ff4-ae9f-53e2487acb68",
-    "type": "bugfix",
-    "description": "Reject empty httpLabel values during serialization instead of sending a request with a collapsed path, and stop discarding errors from writing path labels.",
-    "collapse": false,
-    "modules": [
-        "."
-    ]
-}
