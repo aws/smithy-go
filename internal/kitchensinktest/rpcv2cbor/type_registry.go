@@ -15,5 +15,9 @@ var TypeRegistry = &smithy.TypeRegistry{
 			Schema: schemas.ItemNotFound,
 			New:    func() any { return &types.ItemNotFound{} },
 		},
+		"smithy.go.kitchensinktest#WidgetFailed": &smithy.TypeRegistryEntry{
+			Schema: schemas.WidgetFailed,
+			New:    func() any { return &types.WidgetFailed{} },
+		},
 	},
 }

@@ -36,10 +36,13 @@ import software.amazon.smithy.go.codegen.SymbolUtils;
 import software.amazon.smithy.jmespath.JmespathExpression;
 import software.amazon.smithy.model.Model;
 import software.amazon.smithy.model.knowledge.TopDownIndex;
+import software.amazon.smithy.model.shapes.CollectionShape;
 import software.amazon.smithy.model.shapes.OperationShape;
 import software.amazon.smithy.model.shapes.Shape;
 import software.amazon.smithy.model.shapes.ShapeId;
+import software.amazon.smithy.model.shapes.StringShape;
 import software.amazon.smithy.model.shapes.StructureShape;
+import software.amazon.smithy.model.traits.SparseTrait;
 import software.amazon.smithy.utils.StringUtils;
 import software.amazon.smithy.waiters.Acceptor;
 import software.amazon.smithy.waiters.Matcher;
@@ -549,7 +552,7 @@ public class Waiters2 implements GoIntegration {
                                             .generate(JmespathExpression.parse(path), pathInput);
 
                                     writer.write("expectedValue := $S", expectedValue);
-                                    writeWaiterComparator(writer, acceptor, comparator, searchResult);
+                                    writeWaiterComparator(ctx, writer, acceptor, comparator, searchResult, outputShape);
                                 });
                                 break;
 
@@ -585,7 +588,7 @@ public class Waiters2 implements GoIntegration {
                                             .generate(JmespathExpression.parse(path), pathInput);
 
                                     writer.write("expectedValue := $S", expectedValue);
-                                    writeWaiterComparator(writer, acceptor, comparator, searchResult);
+                                    writeWaiterComparator(ctx, writer, acceptor, comparator, searchResult, outputShape);
                                 });
                                 break;
 
@@ -593,7 +596,7 @@ public class Waiters2 implements GoIntegration {
                                 Matcher.SuccessMember successMember = (Matcher.SuccessMember) matcher;
                                 writer.openBlock("if err == nil {", "}",
                                         () -> {
-                                            writeMatchedAcceptorReturn(writer, acceptor);
+                                            writeMatchedAcceptorReturn(ctx, writer, acceptor, outputShape, false);
                                         });
                                 break;
 
@@ -616,7 +619,7 @@ public class Waiters2 implements GoIntegration {
                                         writer.addUseImports(SmithyGoDependency.ERRORS);
                                         writer.write("var errorType *$T", modeledErrorSymbol);
                                         writer.openBlock("if errors.As(err, &errorType) {", "}", () -> {
-                                            writeMatchedAcceptorReturn(writer, acceptor);
+                                            writeMatchedAcceptorReturn(ctx, writer, acceptor, outputShape, true);
                                         });
                                     } else {
                                         // fall back to un-modeled error shape matching
@@ -635,7 +638,8 @@ public class Waiters2 implements GoIntegration {
 
                                         writer.openBlock("if $S == apiErr.ErrorCode() {", "}",
                                                 errorType, () -> {
-                                                    writeMatchedAcceptorReturn(writer, acceptor);
+                                                    writeMatchedAcceptorReturn(
+                                                            ctx, writer, acceptor, outputShape, true);
                                                 });
                                     }
                                 });
@@ -654,8 +658,10 @@ public class Waiters2 implements GoIntegration {
                 });
     }
 
-    private void writeWaiterComparator(GoWriter writer, Acceptor acceptor, PathComparator comparator,
-                                       GoJmespathExpressionGenerator.Variable searchResult) {
+    private void writeWaiterComparator(GoCodegenContext ctx, GoWriter writer, Acceptor acceptor,
+                                       PathComparator comparator,
+                                       GoJmespathExpressionGenerator.Variable searchResult,
+                                       StructureShape outputShape) {
         switch (comparator) {
             case STRING_EQUALS:
                 writer.write("var pathValue string");
@@ -668,7 +674,7 @@ public class Waiters2 implements GoIntegration {
                             }""", searchResult.ident());
                 }
                 writer.openBlock("if pathValue == expectedValue {", "}", () -> {
-                    writeMatchedAcceptorReturn(writer, acceptor);
+                    writeMatchedAcceptorReturn(ctx, writer, acceptor, outputShape, false);
                 });
                 break;
 
@@ -680,7 +686,7 @@ public class Waiters2 implements GoIntegration {
                                 + "fmt.Errorf(\"error parsing boolean from string %w\", err)}");
 
                 writer.openBlock("if $L == bv {", "}", searchResult.ident(), () -> {
-                    writeMatchedAcceptorReturn(writer, acceptor);
+                    writeMatchedAcceptorReturn(ctx, writer, acceptor, outputShape, false);
                 });
                 break;
 
@@ -696,7 +702,7 @@ public class Waiters2 implements GoIntegration {
                 writer.write("");
 
                 writer.openBlock("if match {", "}", () -> {
-                    writeMatchedAcceptorReturn(writer, acceptor);
+                    writeMatchedAcceptorReturn(ctx, writer, acceptor, outputShape, false);
                 });
                 break;
 
@@ -712,7 +718,7 @@ public class Waiters2 implements GoIntegration {
                 writer.write("");
 
                 writer.openBlock("if match {", "}", () -> {
-                    writeMatchedAcceptorReturn(writer, acceptor);
+                    writeMatchedAcceptorReturn(ctx, writer, acceptor, outputShape, false);
                 });
                 break;
 
@@ -726,10 +732,21 @@ public class Waiters2 implements GoIntegration {
     /**
      * Writes return statement for state where a waiter's acceptor state is a match.
      *
-     * @param writer   the Go writer
-     * @param acceptor the waiter acceptor who's state is used to write an appropriate return statement.
+     * <p>
+     * For failure acceptors, the returned error is extended with the cause of the failure:
+     * <ul>
+     *     <li>errorType matchers wrap the matched operation error, so callers can still errors.As it.</li>
+     *     <li>other matchers append the evaluated acceptor message, if the acceptor models one.</li>
+     * </ul>
+     *
+     * @param ctx            the codegen context
+     * @param writer         the Go writer
+     * @param acceptor       the waiter acceptor who's state is used to write an appropriate return statement.
+     * @param outputShape    the operation output shape, which the acceptor message is evaluated against
+     * @param isErrorMatcher whether the acceptor matched on the operation error (err is non-nil, output is nil)
      */
-    private void writeMatchedAcceptorReturn(GoWriter writer, Acceptor acceptor) {
+    private void writeMatchedAcceptorReturn(GoCodegenContext ctx, GoWriter writer, Acceptor acceptor,
+                                            StructureShape outputShape, boolean isErrorMatcher) {
         switch (acceptor.getState()) {
             case SUCCESS:
                 writer.write("return false, nil");
@@ -737,6 +754,11 @@ public class Waiters2 implements GoIntegration {
 
             case FAILURE:
                 writer.addUseImports(SmithyGoDependency.FMT);
+                if (isErrorMatcher) {
+                    writer.write("return false, fmt.Errorf(\"waiter state transitioned to Failure: %w\", err)");
+                    break;
+                }
+                acceptor.getMessage().ifPresent(message -> writeFailureMessage(ctx, writer, message, outputShape));
                 writer.write("return false, fmt.Errorf(\"waiter state transitioned to Failure\")");
                 break;
 
@@ -747,6 +769,60 @@ public class Waiters2 implements GoIntegration {
             default:
                 throw new CodegenException("unknown acceptor state defined for the waiter");
         }
+    }
+
+    /**
+     * Writes a failure return that includes the acceptor's message, evaluated against the operation output. If the
+     * message evaluates to null or empty, nothing is returned here and the caller's plain failure error applies.
+     * <p>
+     * Smithy validates that a message expression resolves to a string or a list of strings.
+     */
+    private void writeFailureMessage(GoCodegenContext ctx, GoWriter writer, String message,
+                                     StructureShape outputShape) {
+        writer.write("if msg := func() string {");
+        writer.indent();
+        var result = new GoJmespathExpressionGenerator(ctx, writer).generate(
+                JmespathExpression.parse(message),
+                new GoJmespathExpressionGenerator.Variable(outputShape, "output"));
+        if (result.shape() instanceof StringShape) {
+            if (isPointable(result.type())) {
+                writer.write("""
+                        if $1L == nil {
+                            return ""
+                        }
+                        return string(*$1L)""", result.ident());
+            } else {
+                writer.write("return string($L)", result.ident());
+            }
+        } else if (result.shape() instanceof CollectionShape col && isStringList(ctx.model(), col)) {
+            writer.addUseImports(SmithyGoDependency.STRINGS);
+            writer.write("var parts []string");
+            writer.openBlock("for _, v := range $L {", "}", result.ident(), () -> {
+                if (col.hasTrait(SparseTrait.class)) {
+                    writer.write("""
+                            if v != nil && *v != "" {
+                                parts = append(parts, string(*v))
+                            }""");
+                } else {
+                    writer.write("""
+                            if v != "" {
+                                parts = append(parts, string(v))
+                            }""");
+                }
+            });
+            writer.write("return strings.Join(parts, \"; \")");
+        } else {
+            throw new CodegenException(
+                    "waiter acceptor message must resolve to a string or a list of strings: " + message);
+        }
+        writer.dedent();
+        writer.openBlock("}(); msg != \"\" {", "}", () -> {
+            writer.write("return false, fmt.Errorf(\"waiter state transitioned to Failure: %s\", msg)");
+        });
+    }
+
+    private static boolean isStringList(Model model, CollectionShape col) {
+        return model.getShape(col.getMember().getTarget()).filter(it -> it instanceof StringShape).isPresent();
     }
 
     private String generateWaiterOptionsName(

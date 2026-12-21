@@ -65,3 +65,49 @@ func (v *ItemNotFound) Deserialize(d smithy.ShapeDeserializer) error {
 		return nil
 	})
 }
+
+type WidgetFailed struct {
+	Message *string
+
+	ErrorCodeOverride *string
+
+	noSmithyDocumentSerde
+}
+
+func (e *WidgetFailed) Error() string {
+	return fmt.Sprintf("%s: %s", e.ErrorCode(), e.ErrorMessage())
+}
+func (e *WidgetFailed) ErrorMessage() string {
+	if e.Message == nil {
+		return ""
+	}
+	return *e.Message
+}
+func (e *WidgetFailed) ErrorCode() string {
+	if e == nil || e.ErrorCodeOverride == nil {
+		return "WidgetFailed"
+	}
+	return *e.ErrorCodeOverride
+}
+func (e *WidgetFailed) ErrorFault() smithy.ErrorFault { return smithy.FaultClient }
+func (v *WidgetFailed) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.WidgetFailed)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *WidgetFailed) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Message != nil {
+		s.WriteString(schemas.WidgetFailed_message, *v.Message)
+	}
+}
+func (v *WidgetFailed) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.WidgetFailed, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.WidgetFailed_message:
+			v.Message = new(string)
+			return d.ReadString(schemas.WidgetFailed_message, v.Message)
+		}
+		return nil
+	})
+}
