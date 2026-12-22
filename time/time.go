@@ -67,7 +67,12 @@ func ParseHTTPDate(value string) (time.Time, error) {
 //
 // Example: 1515531081.123
 func FormatEpochSeconds(value time.Time) float64 {
-	ms := value.UnixNano() / int64(time.Millisecond)
+	// UnixNano overflows outside roughly the years 1678-2262.
+	ms := value.UnixMilli()
+	// UnixMilli rounds down; truncate toward the epoch instead.
+	if ms < 0 && value.Nanosecond()%int(time.Millisecond) != 0 {
+		ms++
+	}
 	return float64(ms) / 1e3
 }
 
@@ -80,7 +85,7 @@ func ParseEpochSeconds(value float64) time.Time {
 	i, _ := f.Int64()
 	// Offset to `UTC` because time.Unix returns the time value based on system
 	// local setting.
-	return time.Unix(0, i*1e6).UTC()
+	return time.UnixMilli(i).UTC()
 }
 
 func tryParse(v string, formats ...string) (time.Time, error) {
