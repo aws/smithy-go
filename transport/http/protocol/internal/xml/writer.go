@@ -87,10 +87,28 @@ func isInCharacterRange(r rune) bool {
 		r >= 0x10000 && r <= 0x10FFFF
 }
 
+// plainASCII marks bytes that can stay in the current unescaped span.
+// Non-ASCII bytes and control characters still go through the rune decoder.
+var plainASCII = func() [256]bool {
+	var plain [256]bool
+	for c := byte(' '); c < utf8.RuneSelf; c++ {
+		switch c {
+		case '"', '\'', '&', '<', '>':
+		default:
+			plain[c] = true
+		}
+	}
+	return plain
+}()
+
 func escapeString(w *bytes.Buffer, s string) {
 	var esc []byte
 	last := 0
 	for i := 0; i < len(s); {
+		if plainASCII[s[i]] {
+			i++
+			continue
+		}
 		r, width := utf8.DecodeRuneInString(s[i:])
 		i += width
 		switch r {
