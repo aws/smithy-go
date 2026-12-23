@@ -89,14 +89,14 @@ func AsInt64(v Value) (int64, error) {
 	return 0, fmt.Errorf("unexpected value type %T", v)
 }
 
+const maxLosslessFloat32 = 1 << 24
+
 // AsFloat32 coerces a Value to its float32 representation if possible.
 //
 // A float32 may be represented by any of the following alternatives:
 //   - cbor uint (if within lossless range)
 //   - cbor -int (if within lossless range)
 func AsFloat32(v Value) (float32, error) {
-	const maxLosslessFloat32 = 1 << 24
-
 	switch vv := v.(type) {
 	case Float32:
 		return float32(vv), nil
@@ -166,7 +166,13 @@ func AsTime(v Value) (time.Time, error) {
 
 	switch vv := tag.Value.(type) {
 	case Float32:
-		return time.UnixMilli(int64(vv * 1e3)), nil
+		// Preserve float32 rounding while each millisecond is representable.
+		// Beyond that range, widen before scaling to avoid skipping milliseconds.
+		ms := vv * 1e3
+		if ms < -maxLosslessFloat32 || ms > maxLosslessFloat32 {
+			return time.UnixMilli(int64(float64(vv) * 1e3)), nil
+		}
+		return time.UnixMilli(int64(ms)), nil
 	case Float64:
 		return time.UnixMilli(int64(vv * 1e3)), nil
 	}
