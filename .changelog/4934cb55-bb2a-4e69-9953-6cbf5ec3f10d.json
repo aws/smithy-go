@@ -1,0 +1,7 @@
+{
+    "id": "4934cb55-bb2a-4e69-9953-6cbf5ec3f10d",
+    "type": "feature",
+    "description": "Reduce XML serialization overhead for ASCII element names, attributes, and text.",
+    "collapse": false,
+    "modules": ["."]
+}
