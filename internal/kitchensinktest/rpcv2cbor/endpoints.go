@@ -14,9 +14,6 @@ import (
 	"net/url"
 )
 
-// resolveEndpointResolverV2 defaults the client's EndpointResolverV2 to one backed by
-// BaseEndpoint when the caller has not supplied their own. Generated for services with no
-// modeled endpoint rules.
 func resolveEndpointResolverV2(options *Options) {
 	if options.EndpointResolverV2 == nil {
 		options.EndpointResolverV2 = &resolver{baseEndpoint: options.BaseEndpoint}
