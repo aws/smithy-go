@@ -15,14 +15,14 @@ public final class LegacyJsonProtocolDocumentUtils {
         writer.write("jDecoder.UseNumber()").write("");
 
         writer.write("var jv interface{}");
-        writer.openBlock("if err := jDecoder.Decode(&v); err != nil {", "}", () -> writer.write("return err"))
+        writer.openBlock("if err := jDecoder.Decode(&jv); err != nil {", "}", () -> writer.write("return err"))
                 .write("");
 
         Symbol newUnmarshaler = ProtocolDocumentGenerator.Utilities.getInternalDocumentSymbolBuilder(
                         context.settings(), ProtocolDocumentGenerator.INTERNAL_NEW_DOCUMENT_UNMARSHALER_FUNC)
                 .build();
 
-        writer.write("return $T(v).$L(&jv)", newUnmarshaler,
+        writer.write("return $T(jv).$L(v)", newUnmarshaler,
                 ProtocolDocumentGenerator.UNMARSHAL_SMITHY_DOCUMENT_METHOD);
     }
 
