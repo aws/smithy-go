@@ -7,8 +7,10 @@ import (
 	"math/big"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/aws/smithy-go"
+	"github.com/aws/smithy-go/document"
 	"github.com/aws/smithy-go/prelude"
 	"github.com/aws/smithy-go/traits"
 	smithyhttp "github.com/aws/smithy-go/transport/http"
@@ -256,6 +258,36 @@ func TestSerializeBignumBindings_NilMantissa(t *testing.T) {
 
 	if err := s.SerializationError(); err == nil {
 		t.Error("SerializationError() = nil, want nil Mantissa error")
+	}
+}
+
+// A document that can't be encoded is reported whether it is the whole payload
+// or a member of the body.
+func TestSerializeDocument_RecordsError(t *testing.T) {
+	cases := map[string][]smithy.Trait{
+		"payload": {&traits.HTTPPayload{}},
+		"body":    nil,
+	}
+	for name, memberTraits := range cases {
+		t.Run(name, func(t *testing.T) {
+			in := smithy.NewSchema(smithy.ShapeID{Namespace: "test", Name: "DocumentInput"}, smithy.ShapeTypeStructure, 1,
+				&traits.HTTP{Method: "POST", URI: "/"})
+			in.AddMember("doc", prelude.Document, memberTraits...)
+
+			req := smithyhttp.NewStackRequest().(*smithyhttp.Request)
+			s, err := NewShapeSerializer(in, req, internaljson.NewShapeSerializer())
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			s.WriteStruct(in)
+			s.WriteDocument(in.Member("doc"), document.Opaque{Value: time.Unix(0, 0)})
+			s.CloseStruct()
+
+			if err := s.SerializationError(); err == nil {
+				t.Error("SerializationError() = nil, want unsupported type error")
+			}
+		})
 	}
 }
 
