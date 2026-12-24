@@ -1,0 +1,9 @@
+{
+  "id": "6f0b3a52-5d0e-4c0c-9a3e-1b7d5c2f8e41",
+  "type": "bugfix",
+  "collapse": false,
+  "description": "Return an error when a document can't be serialized, instead of sending a request with malformed JSON.",
+  "modules": [
+    "."
+  ]
+}

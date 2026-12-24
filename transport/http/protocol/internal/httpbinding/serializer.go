@@ -756,6 +756,10 @@ func (s *ShapeSerializer) WriteDocument(schema *smithy.Schema, v document.Value)
 		// httpPayload document: serialize to raw bytes for the body.
 		doc := awsjson.NewShapeSerializer()
 		doc.WriteDocument(schema, v)
+		if err := doc.SerializationError(); err != nil {
+			s.setErr(err)
+			return
+		}
 		s.httpPayload = doc.Bytes()
 		s.httpPayloadContentType = "application/json"
 		return

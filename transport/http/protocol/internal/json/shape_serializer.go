@@ -470,13 +470,17 @@ func (s *ShapeSerializer) WriteDocument(schema *smithy.Schema, v document.Value)
 }
 
 func (s *ShapeSerializer) writeOpaqueDocument(schema *smithy.Schema, v any) {
+	var p []byte
+	var err error
 	if m, ok := v.(document.Marshaler); ok {
-		p, _ := m.MarshalSmithyDocument()
-		s.writeRaw(schema, p)
+		p, err = m.MarshalSmithyDocument()
+	} else {
+		p, err = smithydocumentjson.NewEncoder().Encode(v)
+	}
+	if err != nil {
+		s.setErr(fmt.Errorf("serialize document: %w", err))
 		return
 	}
-	denc := smithydocumentjson.NewEncoder()
-	p, _ := denc.Encode(v)
 	s.writeRaw(schema, p)
 }
 
