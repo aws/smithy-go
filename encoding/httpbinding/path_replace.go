@@ -3,6 +3,7 @@ package httpbinding
 import (
 	"bytes"
 	"fmt"
+	"strings"
 )
 
 const (
@@ -80,13 +81,30 @@ func replacePathElement(path, fieldBuf []byte, key, val string, escape bool) ([]
 
 // EscapePath escapes part of a URL path in Amazon style.
 func EscapePath(path string, encodeSep bool) string {
-	var buf bytes.Buffer
+	needsEscape := func(c byte) bool {
+		return !noEscape[c] && (encodeSep || c != '/')
+	}
+	n := 0
+	for i := 0; i < len(path); i++ {
+		if needsEscape(path[i]) {
+			n++
+		}
+	}
+	if n == 0 {
+		return path
+	}
+
+	const hex = "0123456789ABCDEF"
+	var buf strings.Builder
+	buf.Grow(len(path) + 2*n)
 	for i := 0; i < len(path); i++ {
 		c := path[i]
-		if noEscape[c] || (c == '/' && !encodeSep) {
+		if !needsEscape(c) {
 			buf.WriteByte(c)
 		} else {
-			fmt.Fprintf(&buf, "%%%02X", c)
+			buf.WriteByte('%')
+			buf.WriteByte(hex[c>>4])
+			buf.WriteByte(hex[c&0x0f])
 		}
 	}
 	return buf.String()
