@@ -1,0 +1,9 @@
+{
+    "id": "2c9c29e6-6bf2-4b32-9a5c-073a7a209cf4",
+    "type": "feature",
+    "description": "Reduce allocations and formatting overhead when escaping HTTP paths.",
+    "collapse": false,
+    "modules": [
+        "."
+    ]
+}

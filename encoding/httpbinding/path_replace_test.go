@@ -92,3 +92,39 @@ func TestPathReplace(t *testing.T) {
 		}
 	}
 }
+
+func TestEscapePath(t *testing.T) {
+	for _, tt := range []struct {
+		path, escaped, escapedWithSep string
+	}{
+		{"", "", ""},
+		{"azAZ09-._~", "azAZ09-._~", "azAZ09-._~"},
+		{"/a b/+%/", "/a%20b/%2B%25/", "%2Fa%20b%2F%2B%25%2F"},
+		{"\x00\x0f\xffé", "%00%0F%FF%C3%A9", "%00%0F%FF%C3%A9"},
+	} {
+		if got := EscapePath(tt.path, false); got != tt.escaped {
+			t.Errorf("EscapePath(%q, false) = %q, want %q", tt.path, got, tt.escaped)
+		}
+		if got := EscapePath(tt.path, true); got != tt.escapedWithSep {
+			t.Errorf("EscapePath(%q, true) = %q, want %q", tt.path, got, tt.escapedWithSep)
+		}
+	}
+}
+
+func BenchmarkEscapePath(b *testing.B) {
+	for _, tt := range []struct {
+		name, path string
+		encodeSep  bool
+	}{
+		{"unescaped", "reports/2026/summary-01.csv", false},
+		{"separators", "reports/2026/summary-01.csv", true},
+		{"mixed", "reports/Q1 results/東京 + 50%.csv", false},
+	} {
+		b.Run(tt.name, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				EscapePath(tt.path, tt.encodeSep)
+			}
+		})
+	}
+}
