@@ -10,8 +10,8 @@ import (
 // and returns it as raw bytes, including the element's opening and closing
 // tags.
 //
-// This is used to extract both success and error responses from the protocol
-// XML that wraps them.
+// This is used to extract error responses from the protocol XML that wraps
+// them.
 //
 // For example for awsquery, with an operation output shape named
 // XmlListsResult:
