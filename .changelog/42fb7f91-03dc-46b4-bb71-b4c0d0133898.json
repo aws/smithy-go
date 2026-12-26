@@ -1,0 +1,7 @@
+{
+    "id": "42fb7f91-03dc-46b4-bb71-b4c0d0133898",
+    "type": "bugfix",
+    "collapse": false,
+    "description": "Reduce allocations when encoding base64 blobs in JSON.",
+    "modules": ["."]
+}
