@@ -1,0 +1,9 @@
+{
+    "id": "d01ec011-8153-4cdf-aaba-75a3e188062b",
+    "type": "bugfix",
+    "description": "Parse ec2Query responses once instead of twice, and stop dropping errors found between the items of a list or map.",
+    "collapse": false,
+    "modules": [
+        "."
+    ]
+}
