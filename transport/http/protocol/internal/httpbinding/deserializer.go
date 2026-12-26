@@ -115,11 +115,142 @@ func (d *ShapeDeserializer) ReadStructMember() (*smithy.Schema, error) {
 		}
 	}
 
-	ms, err := d.body.ReadStructMember()
-	if ms == nil {
-		d.depth--
+	for {
+		ms, err := d.body.ReadStructMember()
+		if err != nil {
+			return nil, err
+		}
+		if ms == nil {
+			d.depth--
+			return nil, nil
+		}
+		// members bound to a header, a prefix header or the status code are
+		// read from their binding, never from the body, so an element of the
+		// same name in the body is ignored like any unknown element
+		if !isResponseBound(ms) {
+			return ms, nil
+		}
+		if err := discardValue(d.body, ms); err != nil {
+			return nil, err
+		}
 	}
-	return ms, err
+}
+
+// isResponseBound reports whether an output member is read from the HTTP
+// response itself rather than from the body.
+func isResponseBound(s *smithy.Schema) bool {
+	if _, ok := isHTTPHeader(s); ok {
+		return true
+	}
+	if _, ok := isHTTPPrefixHeaders(s); ok {
+		return true
+	}
+	_, ok := smithy.SchemaTrait[*traits.HTTPResponseCode](s)
+	return ok
+}
+
+// discardValue consumes the value of a member the body deserializer surfaced
+// so that it can be skipped.
+func discardValue(d smithy.ShapeDeserializer, s *smithy.Schema) error {
+	switch s.Type() {
+	case smithy.ShapeTypeBlob:
+		var v []byte
+		return d.ReadBlob(s, &v)
+	case smithy.ShapeTypeBoolean:
+		var v bool
+		return d.ReadBool(s, &v)
+	case smithy.ShapeTypeString, smithy.ShapeTypeEnum:
+		var v string
+		return d.ReadString(s, &v)
+	case smithy.ShapeTypeByte:
+		var v int8
+		return d.ReadInt8(s, &v)
+	case smithy.ShapeTypeShort:
+		var v int16
+		return d.ReadInt16(s, &v)
+	case smithy.ShapeTypeInteger, smithy.ShapeTypeIntEnum:
+		var v int32
+		return d.ReadInt32(s, &v)
+	case smithy.ShapeTypeLong:
+		var v int64
+		return d.ReadInt64(s, &v)
+	case smithy.ShapeTypeFloat:
+		var v float32
+		return d.ReadFloat32(s, &v)
+	case smithy.ShapeTypeDouble:
+		var v float64
+		return d.ReadFloat64(s, &v)
+	case smithy.ShapeTypeTimestamp:
+		var v time.Time
+		return d.ReadTime(s, &v)
+	case smithy.ShapeTypeBigInteger:
+		var v *big.Int
+		return d.ReadBigInt(s, &v)
+	case smithy.ShapeTypeBigDecimal:
+		var v *smithy.BigDecimal
+		return d.ReadBigDecimal(s, &v)
+	case smithy.ShapeTypeDocument:
+		var v document.Value
+		return d.ReadDocument(s, &v)
+	case smithy.ShapeTypeList, smithy.ShapeTypeSet:
+		if err := d.ReadList(s); err != nil {
+			return err
+		}
+		elem := s.ListMember()
+		for {
+			ok, err := d.ReadListItem(elem)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return nil
+			}
+			if err := discardValue(d, elem); err != nil {
+				return err
+			}
+		}
+	case smithy.ShapeTypeMap:
+		if err := d.ReadMap(s); err != nil {
+			return err
+		}
+		value := s.MapValue()
+		for {
+			_, ok, err := d.ReadMapKey(s)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return nil
+			}
+			if err := discardValue(d, value); err != nil {
+				return err
+			}
+		}
+	case smithy.ShapeTypeStructure:
+		if err := d.ReadStruct(s); err != nil {
+			return err
+		}
+		for {
+			ms, err := d.ReadStructMember()
+			if err != nil {
+				return err
+			}
+			if ms == nil {
+				return nil
+			}
+			if err := discardValue(d, ms); err != nil {
+				return err
+			}
+		}
+	case smithy.ShapeTypeUnion:
+		ms, err := d.ReadUnion(s)
+		if err != nil || ms == nil {
+			return err
+		}
+		return discardValue(d, ms)
+	default:
+		return fmt.Errorf("httpbinding: cannot skip a member of shape type %v", s.Type())
+	}
 }
 
 // ReadString implements [smithy.ShapeDeserializer].
