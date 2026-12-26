@@ -2,6 +2,7 @@ package json
 
 import (
 	"bytes"
+	"encoding/base64"
 	"math"
 	"math/big"
 	"strconv"
@@ -170,6 +171,39 @@ func TestValue(t *testing.T) {
 
 			if e, a := []byte(tt.expected), b.Bytes(); bytes.Compare(e, a) != 0 {
 				t.Errorf("expected %+q, but got %+q", e, a)
+			}
+		})
+	}
+}
+
+func TestBase64EncodeBytesInArray(t *testing.T) {
+	for _, size := range []int{0, 1, 2, 3, 48, 49, 768, 769, 4097} {
+		t.Run(strconv.Itoa(size), func(t *testing.T) {
+			data := bytes.Repeat([]byte{0xfb}, size)
+			enc := NewEncoder()
+			a := enc.Array()
+			a.Value().Long(42)
+			a.Value().Base64EncodeBytes(data)
+			a.Value().Base64EncodeBytes(nil)
+			a.Close()
+			want := `[42,"` + base64.StdEncoding.EncodeToString(data) + `",null]`
+			if got := enc.String(); got != want {
+				t.Errorf("got %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+func BenchmarkBase64EncodeBytes(b *testing.B) {
+	for _, size := range []int{0, 16, 512, 1024, 65536} {
+		b.Run(strconv.Itoa(size), func(b *testing.B) {
+			data := bytes.Repeat([]byte{0xfb}, size)
+			b.ReportAllocs()
+			b.SetBytes(int64(size))
+			for b.Loop() {
+				enc := NewEncoder()
+				enc.Base64EncodeBytes(data)
+				_ = enc.Bytes()
 			}
 		})
 	}
