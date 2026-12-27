@@ -1,0 +1,8 @@
+{
+    "id": "f1d2d316-cada-490b-9244-54a50d8c3ec4",
+    "type": "feature",
+    "description": "Add custom xml parser which vastly improves performance of awsquery/ec2query/restxml.",
+    "modules": [
+        "."
+    ]
+}

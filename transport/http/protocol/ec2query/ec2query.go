@@ -128,17 +128,16 @@ func (p *Protocol) DeserializeResponse(
 		return nil
 	}
 
-	inner, err := internalxml.ExtractElement(payload, schema.ID().Name+"Response")
+	sd, err := internalxml.NewShapeDeserializerAtElement(payload, schema.ID().Name+"Response")
 	if err != nil {
 		return &smithy.DeserializationError{Err: err}
 	}
 
-	if len(inner) == 0 {
-		return nil
+	if err := out.Deserialize(sd); err != nil {
+		return &smithy.DeserializationError{Err: err}
 	}
 
-	sd := internalxml.NewShapeDeserializer(inner)
-	return out.Deserialize(sd)
+	return nil
 }
 
 func (p *Protocol) deserializeError(types *smithy.TypeRegistry, resp *smithyhttp.Response) error {
