@@ -347,7 +347,9 @@ func (p *Protocol) deserializeError(types *smithy.TypeRegistry, response *smithy
 
 	if len(errorBody) > 0 {
 		deser := p.codec.newDeserializer(errorBody)
-		if err := perr.Deserialize(deser); err != nil {
+		err := perr.Deserialize(deser)
+		serde.Close(deser)
+		if err != nil {
 			return &smithy.DeserializationError{Err: err}
 		}
 	}
