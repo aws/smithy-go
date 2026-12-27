@@ -14,7 +14,6 @@ import (
 	internales "github.com/aws/smithy-go/internal/eventstream"
 	"github.com/aws/smithy-go/internal/serde"
 	internalsync "github.com/aws/smithy-go/internal/sync"
-	smithyio "github.com/aws/smithy-go/io"
 	"github.com/aws/smithy-go/middleware"
 	"github.com/aws/smithy-go/traits"
 	smithyhttp "github.com/aws/smithy-go/transport/http"
@@ -71,6 +70,7 @@ type shapeSerializer interface {
 
 	Bytes() []byte
 	IsUnitShape() bool
+	Close()
 }
 
 var _ smithyhttp.ClientProtocol = (*Protocol)(nil)
@@ -136,6 +136,10 @@ func rpcv2JsonOptions(o *internaljson.Options) {
 // awsJson protocols, clients ignore the X-Amzn-ErrorType header and the body's
 // code field.
 func jsonErrorInfo(payload []byte, _ http.Header) (string, string, error) {
+	if info, ok := internaljson.UnmarshalProtocolErrorInfo(payload); ok {
+		return info.Type, info.Message, nil
+	}
+
 	decoder := json.NewDecoder(bytes.NewReader(payload))
 	decoder.UseNumber()
 
@@ -176,8 +180,7 @@ func (p *Protocol) SerializeRequest(
 	req *smithyhttp.Request,
 ) error {
 	req.Method = http.MethodPost
-	req.URL.Path = fmt.Sprintf("/service/%s/operation/%s",
-		p.serviceName, middleware.GetOperationName(ctx))
+	req.URL.Path = "/service/" + p.serviceName + "/operation/" + middleware.GetOperationName(ctx)
 	req.Header.Set("Smithy-Protocol", p.codec.smithyProtocol)
 	req.Header.Set("Accept", p.codec.contentType)
 	if p.queryCompatible {
@@ -194,6 +197,7 @@ func (p *Protocol) SerializeRequest(
 	}
 
 	ss := p.codec.newSerializer()
+	defer ss.Close()
 	in.Serialize(ss)
 	if err := serde.SerializationError(ss); err != nil {
 		return &smithy.SerializationError{Err: err}
@@ -247,7 +251,7 @@ func (p *Protocol) DeserializeResponse(
 	// NOTE: payload aliases the pooled buffer, so the deserializer must not
 	// retain references into it -- everything it yields to the caller is
 	// copied out today.
-	buf, err := p.bufs.Get(resp.Body)
+	buf, err := p.bufs.Get(resp.Body, resp.ContentLength)
 	if err != nil {
 		return &smithy.DeserializationError{Err: err}
 	}
@@ -260,7 +264,9 @@ func (p *Protocol) DeserializeResponse(
 	}
 
 	sd := p.codec.newDeserializer(payload)
-	if err := out.Deserialize(sd); err != nil {
+	err = out.Deserialize(sd)
+	serde.Close(sd)
+	if err != nil {
 		return &smithy.DeserializationError{Err: err}
 	}
 
@@ -302,27 +308,11 @@ func (p *Protocol) deserializeError(types *smithy.TypeRegistry, response *smithy
 	errorCode := "UnknownError"
 	errorMessage := errorCode
 
-	var buff [1024]byte
-	ringBuffer := smithyio.NewRingBuffer(buff[:])
-
-	body := io.TeeReader(bytes.NewReader(errorBody), ringBuffer)
-	bodyBytes, err := io.ReadAll(body)
+	bodyType, bodyMessage, err := p.codec.errorInfo(errorBody, response.Header)
 	if err != nil {
-		var snapshot bytes.Buffer
-		io.Copy(&snapshot, ringBuffer)
-		return &smithy.DeserializationError{
-			Err:      fmt.Errorf("failed to read response body, %w", err),
-			Snapshot: snapshot.Bytes(),
-		}
-	}
-
-	bodyType, bodyMessage, err := p.codec.errorInfo(bodyBytes, response.Header)
-	if err != nil {
-		var snapshot bytes.Buffer
-		io.Copy(&snapshot, ringBuffer)
 		return &smithy.DeserializationError{
 			Err:      fmt.Errorf("failed to decode response body, %w", err),
-			Snapshot: snapshot.Bytes(),
+			Snapshot: serde.Snapshot(errorBody),
 		}
 	}
 
@@ -355,8 +345,8 @@ func (p *Protocol) deserializeError(types *smithy.TypeRegistry, response *smithy
 		}
 	}
 
-	if len(bodyBytes) > 0 {
-		deser := p.codec.newDeserializer(bodyBytes)
+	if len(errorBody) > 0 {
+		deser := p.codec.newDeserializer(errorBody)
 		if err := perr.Deserialize(deser); err != nil {
 			return &smithy.DeserializationError{Err: err}
 		}

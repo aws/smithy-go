@@ -23,7 +23,7 @@ func TestBufferPoolConcurrent(t *testing.T) {
 				fill := byte('a' + g%26)
 				want := bytes.Repeat([]byte{fill}, size)
 
-				buf, err := p.Get(bytes.NewReader(want))
+				buf, err := p.Get(bytes.NewReader(want), int64(len(want)))
 				if err != nil {
 					t.Errorf("goroutine %d: %v", g, err)
 					return

@@ -85,6 +85,7 @@ func (p *Protocol) SerializeRequest(
 	}
 
 	ss := internalquery.NewShapeSerializer(schema.ID().Name, p.version)
+	defer ss.Close()
 	if schema.Input != nil {
 		in.Serialize(ss)
 	}
@@ -115,7 +116,7 @@ func (p *Protocol) DeserializeResponse(
 
 	// NOTE: payload aliases the pooled buffer, which is reused for the next
 	// response, so nothing may retain a reference into it past this call.
-	buf, err := p.bufs.Get(resp.Body)
+	buf, err := p.bufs.Get(resp.Body, resp.ContentLength)
 	if err != nil {
 		return &smithy.DeserializationError{Err: err}
 	}

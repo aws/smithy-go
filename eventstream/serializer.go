@@ -3,6 +3,7 @@ package eventstream
 import (
 	"math/big"
 	"time"
+	"unsafe"
 
 	"github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/document"
@@ -103,7 +104,11 @@ func (s *ShapeSerializer) WriteString(schema *smithy.Schema, v string) {
 		return
 	}
 	if isEventPayload(schema) {
-		s.Message.Payload = []byte(v)
+		// the payload is only ever read, so it can share the string's memory
+		s.Message.Payload = []byte{}
+		if len(v) > 0 {
+			s.Message.Payload = unsafe.Slice(unsafe.StringData(v), len(v))
+		}
 		s.contentType = "text/plain"
 		return
 	}
