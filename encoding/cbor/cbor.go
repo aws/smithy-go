@@ -27,6 +27,8 @@
 // ensuring whether a Tag with ID 1, indicating an enclosed epoch timestamp,
 // actually contains a valid integral or floating-point CBOR Value).
 //
+// Deprecated: replaced by new implementation for schema-based (de)serialization
+//
 // [RFC 8949]: https://www.rfc-editor.org/rfc/rfc8949.html
 package cbor
 
@@ -45,6 +47,8 @@ package cbor
 //   - [Undefined]
 //   - [Float32]
 //   - [Float64]
+//
+// Deprecated: replaced by new implementation for schema-based (de)serialization
 type Value interface {
 	len() int
 	encode(p []byte) int
@@ -66,6 +70,8 @@ var (
 )
 
 // Uint describes a CBOR uint (major type 0) in the range [0, 2^64-1].
+//
+// Deprecated: replaced by new implementation for schema-based (de)serialization
 type Uint uint64
 
 // NegInt describes a CBOR negative int (major type 1) in the range [-2^64, -1].
@@ -79,36 +85,54 @@ type Uint uint64
 // as the wraparound value NegInt(0). Deserializer implementations should take
 // care to guard against this case when deriving a value for a signed integral
 // type which was encoded as NegInt.
+//
+// Deprecated: replaced by new implementation for schema-based (de)serialization
 type NegInt uint64
 
 // Slice describes a CBOR byte slice (major type 2).
+//
+// Deprecated: replaced by new implementation for schema-based (de)serialization
 type Slice []byte
 
 // String describes a CBOR text string (major type 3).
+//
+// Deprecated: replaced by new implementation for schema-based (de)serialization
 type String string
 
 // List describes a CBOR list (major type 4).
+//
+// Deprecated: replaced by new implementation for schema-based (de)serialization
 type List []Value
 
 // Map describes a CBOR map (major type 5).
 //
 // The type signature of the map's key is restricted to string as it is in
 // Smithy.
+//
+// Deprecated: replaced by new implementation for schema-based (de)serialization
 type Map map[string]Value
 
 // Tag describes a CBOR-tagged value (major type 6).
+//
+// Deprecated: replaced by new implementation for schema-based (de)serialization
 type Tag struct {
 	ID    uint64
 	Value Value
 }
 
 // Bool describes a boolean value (major type 7, argument 20/21).
+//
+// Deprecated: replaced by new implementation for schema-based (de)serialization
 type Bool bool
 
 // Nil is the `nil` / `null` literal (major type 7, argument 22).
+//
+// Deprecated: replaced by new implementation for schema-based (de)serialization
 type Nil struct{}
 
 // Undefined is the `undefined` literal (major type 7, argument 23).
+//
+// Deprecated: replaced by new implementation for schema-based (de)serialization
 type Undefined struct{}
 
 // Float32 describes an IEEE 754 single-precision floating-point number
@@ -116,13 +140,19 @@ type Undefined struct{}
 //
 // Go does not natively support float16, all values encoded as such (major type
 // 7, argument 25) must be represented by this variant instead.
+//
+// Deprecated: replaced by new implementation for schema-based (de)serialization
 type Float32 float32
 
 // Float64 describes an IEEE 754 double-precision floating-point number
 // (major type 7, argument 27).
+//
+// Deprecated: replaced by new implementation for schema-based (de)serialization
 type Float64 float64
 
 // Encode returns a byte slice that encodes the given Value.
+//
+// Deprecated: replaced by new implementation for schema-based (de)serialization
 func Encode(v Value) []byte {
 	p := make([]byte, v.len())
 	v.encode(p)
@@ -130,6 +160,8 @@ func Encode(v Value) []byte {
 }
 
 // Decode returns the Value encoded in the given byte slice.
+//
+// Deprecated: replaced by new implementation for schema-based (de)serialization
 func Decode(p []byte) (Value, error) {
 	v, _, err := decode(p, 0)
 	if err != nil {
