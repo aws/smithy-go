@@ -135,7 +135,11 @@ func (p *Protocol) DeserializeResponse(
 		return &smithy.DeserializationError{Err: err}
 	}
 
-	return out.Deserialize(sd)
+	if err := out.Deserialize(sd); err != nil {
+		return &smithy.DeserializationError{Err: err}
+	}
+
+	return nil
 }
 
 func (p *Protocol) deserializeError(types *smithy.TypeRegistry, resp *smithyhttp.Response) error {
