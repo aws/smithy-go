@@ -38,8 +38,7 @@ func TestDeserializeResponse_Truncated(t *testing.T) {
 	op := smithy.NewOperationSchema(smithy.NewSchema(smithy.ShapeID{Namespace: "test", Name: "Describe"}, smithy.ShapeTypeOperation, 0), nil, truncOutput)
 	p := New(smithy.NewServiceSchema(smithy.NewSchema(smithy.ShapeID{Namespace: "test", Name: "S"}, smithy.ShapeTypeService, 0), "1"))
 
-	// past the output's end tag nothing is read, so cut before that
-	for n := 1; n < len(body)-len("</DescribeResponse>"); n++ {
+	for n := 1; n < len(body); n++ {
 		resp := &smithyhttp.Response{Response: &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body[:n]))}}
 		if err := p.DeserializeResponse(context.Background(), op, nil, resp, &truncated{}); err == nil {
 			t.Errorf("no error for %q", body[:n])

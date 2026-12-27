@@ -136,9 +136,6 @@ func (p *Protocol) DeserializeResponse(
 	if err := out.Deserialize(sd); err != nil {
 		return &smithy.DeserializationError{Err: err}
 	}
-	if err := sd.Finish(); err != nil {
-		return &smithy.DeserializationError{Err: err}
-	}
 
 	return nil
 }

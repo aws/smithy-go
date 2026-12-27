@@ -117,7 +117,9 @@ func TestMemberNameCollision(t *testing.T) {
 	}
 }
 
-func TestFinish(t *testing.T) {
+func TestAtElementValidatesElement(t *testing.T) {
+	r := smithy.NewSchema(smithy.ShapeID{Namespace: "t", Name: "R"}, smithy.ShapeTypeStructure, 0)
+
 	for body, ok := range map[string]bool{
 		`<a><R><x/></R></a>`:    true,
 		`<a><R/></a>`:           true,
@@ -131,7 +133,9 @@ func TestFinish(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := d.Finish(); (err == nil) != ok {
+
+		err = smithy.ReadStruct(d, r, func(*smithy.Schema) error { return nil })
+		if (err == nil) != ok {
 			t.Errorf("%q: err=%v", body, err)
 		}
 	}

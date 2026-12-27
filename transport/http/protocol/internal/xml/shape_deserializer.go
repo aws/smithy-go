@@ -85,9 +85,6 @@ type ShapeDeserializer struct {
 	peeked     bool
 	peekedKind tokenKind
 
-	// number of open elements when positioned at an element
-	depth int
-
 	// attributes of the most recent start element we saw in the token stream,
 	// when we go into a struct context we grab them so we can read any
 	// @xmlAttributes
@@ -129,22 +126,9 @@ func NewShapeDeserializerAtElement(payload []byte, name string) (*ShapeDeseriali
 
 		if kind == tokStart && strings.EqualFold(string(d.sc.local), name) {
 			d.currAttrs, d.hasStart = d.sc.attrs, true
-			d.depth = len(d.sc.open)
 			return d, nil
 		}
 	}
-}
-
-// Finish reads to the end of the element that NewShapeDeserializerAtElement
-// positioned at, so that a response which is cut off or malformed past the
-// last thing read is still an error.
-func (d *ShapeDeserializer) Finish() error {
-	for len(d.sc.open) >= d.depth {
-		if _, err := d.sc.next(); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 func xmlMemberName(schema *smithy.Schema) string {
