@@ -35,15 +35,40 @@ var encoders = sync.Pool{
 // Decode does not change.
 var decoder = eventstream.NewDecoder()
 
-// maxPooledPayload bounds the buffers that a pooled encoder retains.
-const maxPooledPayload = 64 * 1024
+// maxPooledMessage bounds the buffers that a pooled encoder retains. The
+// encoder keeps both the encoded headers and the whole message, so the bound
+// applies to headers and payload together.
+const maxPooledMessage = 64 * 1024
 
 func encodeMessage(w io.Writer, msg eventstream.Message) error {
 	enc := encoders.Get().(*eventstream.Encoder)
-	if len(msg.Payload) <= maxPooledPayload {
+	if poolable(msg) {
 		defer encoders.Put(enc)
 	}
 	return enc.Encode(w, msg)
+}
+
+// poolable reports whether an encoder that encoded msg may be returned to the
+// pool. It bounds the encoded size of the headers and payload from above.
+func poolable(msg eventstream.Message) bool {
+	n := len(msg.Payload)
+	for _, h := range msg.Headers {
+		// name length, name and value type
+		n += 2 + len(h.Name)
+		switch v := h.Value.(type) {
+		case eventstream.StringValue:
+			n += 2 + len(v)
+		case eventstream.BytesValue:
+			n += 2 + len(v)
+		default:
+			// fixed-size values are at most 16 bytes (UUID)
+			n += 16
+		}
+		if n > maxPooledMessage {
+			return false
+		}
+	}
+	return n <= maxPooledMessage
 }
 
 // SerializeEventMessage serializes an event to the input stream.
