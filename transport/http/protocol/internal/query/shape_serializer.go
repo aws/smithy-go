@@ -353,6 +353,7 @@ func (s *ShapeSerializer) WriteString(schema *smithy.Schema, v string) {
 // WriteBlob implements [smithy.ShapeSerializer].
 func (s *ShapeSerializer) WriteBlob(schema *smithy.Schema, v []byte) {
 	if v == nil {
+		s.WriteNil(schema)
 		return
 	}
 
@@ -612,6 +613,7 @@ func (s *ShapeSerializer) setErr(err error) {
 // same as integer and long.
 func (s *ShapeSerializer) WriteBigInt(schema *smithy.Schema, v *big.Int) {
 	if v == nil {
+		s.WriteNil(schema)
 		return
 	}
 	text, err := bignum.AppendInteger(s.scratch[:0], v)
@@ -630,6 +632,7 @@ func (s *ShapeSerializer) WriteBigInt(schema *smithy.Schema, v *big.Int) {
 // exponent notation where plain notation could not.
 func (s *ShapeSerializer) WriteBigDecimal(schema *smithy.Schema, v *smithy.BigDecimal) {
 	if v == nil {
+		s.WriteNil(schema)
 		return
 	}
 	text, err := bignum.FormatDecimal(*v)
