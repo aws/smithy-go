@@ -2,6 +2,7 @@ package cbor
 
 import (
 	"encoding/binary"
+	"errors"
 	"math"
 	"testing"
 
@@ -110,4 +111,46 @@ func TestInBoundsLengths(t *testing.T) {
 			t.Fatalf("got %d, want 1", value)
 		}
 	})
+}
+
+func TestReadLengthOverflowsInt(t *testing.T) {
+	// {"l": array(2^64-1) 1 2 break}
+	arr := []byte{0x9b, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x01, 0x02, 0xff}
+	mp := []byte{0xbb, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x01, 0x02, 0xff}
+
+	schema := smithy.NewSchema(smithy.ShapeID{Namespace: "test", Name: "S"}, smithy.ShapeTypeStructure, 0)
+
+	for name, c := range map[string]struct {
+		payload []byte
+		read    func(*ShapeDeserializer) error
+	}{
+		"list":   {arr, func(d *ShapeDeserializer) error { return d.ReadList(nil) }},
+		"map":    {mp, func(d *ShapeDeserializer) error { return d.ReadMap(nil) }},
+		"struct": {mp, func(d *ShapeDeserializer) error { return d.ReadStruct(schema) }},
+		"union": {mp, func(d *ShapeDeserializer) error {
+			_, err := d.ReadUnion(schema)
+			return err
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if err := c.read(NewShapeDeserializer(c.payload)); !errors.Is(err, errLengthOverflow) {
+				t.Errorf("err = %v, want errLengthOverflow", err)
+			}
+		})
+	}
+}
+
+func TestReadFloatLossless(t *testing.T) {
+	// uint 2^53+1
+	p := []byte{0x1b, 0, 0x20, 0, 0, 0, 0, 0, 1}
+
+	var f64 float64
+	if err := NewShapeDeserializer(p).ReadFloat64(nil, &f64); err == nil {
+		t.Errorf("ReadFloat64 = %v, expected an error", f64)
+	}
+
+	var f32 float32
+	if err := NewShapeDeserializer(p).ReadFloat32(nil, &f32); err == nil {
+		t.Errorf("ReadFloat32 = %v, expected an error", f32)
+	}
 }

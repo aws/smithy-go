@@ -9,12 +9,17 @@ import (
 )
 
 var (
-	errUnexpectedEOF = errors.New("unexpected end of CBOR data")
-	errMaxDepth      = errors.New("max nesting depth exceeded")
+	errUnexpectedEOF  = errors.New("unexpected end of CBOR data")
+	errMaxDepth       = errors.New("max nesting depth exceeded")
+	errLengthOverflow = errors.New("length exceeds max int")
 )
 
 // breakCode is the stop code that ends an indefinite-length item.
 const breakCode = 0xff
+
+// maxLosslessFloat64 is the largest magnitude below which every integer is
+// exactly representable as a float64.
+const maxLosslessFloat64 = 1 << 53
 
 // maxSkipDepth bounds the nesting that skip will follow. It matches the limit
 // in encoding/cbor and the smithy-rs default.
@@ -64,8 +69,23 @@ func (s *Scanner) readLen() (n int, indefinite bool, err error) {
 		return 0, true, nil
 	}
 
+	n, err = s.readCount()
+	return n, false, err
+}
+
+// readCount reads the length argument of an array or map head. A count that
+// does not fit in an int is an error: converting it would yield a negative
+// length that reads as an empty or indefinite container.
+func (s *Scanner) readCount() (int, error) {
 	count, err := s.readArg()
-	return int(count), false, err
+	if err != nil {
+		return 0, err
+	}
+	if count > math.MaxInt {
+		return 0, fmt.Errorf("%w: %d", errLengthOverflow, count)
+	}
+
+	return int(count), nil
 }
 
 func (s *Scanner) eof() bool {
@@ -198,11 +218,17 @@ func (s *Scanner) readFloat64() (float64, error) {
 		if err != nil {
 			return 0, err
 		}
+		if v > maxLosslessFloat64 {
+			return 0, fmt.Errorf("cbor uint %d exceeds max lossless float64 value", v)
+		}
 		return float64(v), nil
 	case majorTypeNegInt:
 		v, err := s.readArg()
 		if err != nil {
 			return 0, err
+		}
+		if v >= maxLosslessFloat64 {
+			return 0, fmt.Errorf("cbor negint -1-%d exceeds min lossless float64 value", v)
 		}
 		return -1 - float64(v), nil
 	default:
@@ -378,11 +404,11 @@ func (s *Scanner) skipDepth(depth int) error {
 			}
 			return s.readBreak()
 		}
-		count, err := s.readArg()
+		count, err := s.readCount()
 		if err != nil {
 			return err
 		}
-		for range int(count) {
+		for range count {
 			if err := s.skipEntry(major, depth+1); err != nil {
 				return err
 			}

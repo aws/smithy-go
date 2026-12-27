@@ -2,6 +2,7 @@ package cbor
 
 import (
 	"bytes"
+	"errors"
 	"testing"
 
 	smithycbor "github.com/aws/smithy-go/encoding/cbor"
@@ -75,6 +76,10 @@ func errorInfoSeeds() [][]byte {
 		{0xa2, 0x67, 'm', 'e', 's', 's', 'a', 'g', 'e', 0x61, 'a', 0x67, 'm', 'e', 's', 's', 'a', 'g', 'e', 0x61, 'b'},
 		// trailing bytes after the item are ignored
 		{0xa0, 0xff, 0xff},
+		// array and map lengths of 2^63 and 2^64-1
+		{0xa1, 0x61, 'a', 0x9b, 0x80, 0, 0, 0, 0, 0, 0, 0},
+		{0xa1, 0x61, 'a', 0xbb, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff},
+		{0xbb, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff},
 	}
 
 	// 200 nested arrays, deeper than either implementation follows
@@ -89,6 +94,10 @@ func TestGetProtocolErrorInfo(t *testing.T) {
 		wantTyp, wantMsg, wantErr := errorInfoViaDecode(p)
 		typ, msg, err := GetProtocolErrorInfo(p)
 
+		// Decode reads a length above MaxInt as empty, which Scanner rejects.
+		if errors.Is(err, errLengthOverflow) {
+			continue
+		}
 		if (err != nil) != (wantErr != nil) {
 			t.Errorf("%d: %x: err = %v, want %v", i, p, err, wantErr)
 			continue
@@ -108,6 +117,9 @@ func FuzzGetProtocolErrorInfo(f *testing.F) {
 		wantTyp, wantMsg, wantErr := errorInfoViaDecode(p)
 		typ, msg, err := GetProtocolErrorInfo(p)
 
+		if errors.Is(err, errLengthOverflow) {
+			return
+		}
 		if (err != nil) != (wantErr != nil) {
 			t.Fatalf("%x: err = %v, want %v", p, err, wantErr)
 		}
@@ -201,5 +213,70 @@ func TestScannerNextErrors(t *testing.T) {
 		if _, err := NewScanner(p).Next(); err == nil {
 			t.Errorf("%s: expected an error", name)
 		}
+	}
+}
+
+func TestLengthOverflowsInt(t *testing.T) {
+	for name, head := range map[string][]byte{
+		"array 2^63":   {0x9b, 0x80, 0, 0, 0, 0, 0, 0, 0},
+		"array 2^64-1": {0x9b, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff},
+		"map 2^63":     {0xbb, 0x80, 0, 0, 0, 0, 0, 0, 0},
+		"map 2^64-1":   {0xbb, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff},
+	} {
+		// a trailing break and items would be consumed if the length wrapped
+		// to -1, which ReadList and friends treat as indefinite
+		p := append(append([]byte{}, head...), 0x01, 0x02, 0xff)
+
+		t.Run(name+"/Next", func(t *testing.T) {
+			if _, err := NewScanner(p).Next(); !errors.Is(err, errLengthOverflow) {
+				t.Errorf("err = %v, want errLengthOverflow", err)
+			}
+		})
+		t.Run(name+"/skip", func(t *testing.T) {
+			if err := NewScanner(p).skip(); !errors.Is(err, errLengthOverflow) {
+				t.Errorf("err = %v, want errLengthOverflow", err)
+			}
+		})
+		t.Run(name+"/GetProtocolErrorInfo", func(t *testing.T) {
+			_, _, err := GetProtocolErrorInfo(append([]byte{0xa1, 0x61, 'x'}, p...))
+			if !errors.Is(err, errLengthOverflow) {
+				t.Errorf("err = %v, want errLengthOverflow", err)
+			}
+		})
+	}
+}
+
+func TestReadFloat64Lossless(t *testing.T) {
+	const max = 1 << 53
+
+	for name, c := range map[string]struct {
+		in     []byte
+		expect float64
+		err    bool
+	}{
+		"uint 0":           {in: []byte{0x00}, expect: 0},
+		"uint 2^53":        {in: []byte{0x1b, 0, 0x20, 0, 0, 0, 0, 0, 0}, expect: max},
+		"uint 2^53+1":      {in: []byte{0x1b, 0, 0x20, 0, 0, 0, 0, 0, 1}, err: true},
+		"uint 2^64-1":      {in: []byte{0x1b, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff}, err: true},
+		"negint -1":        {in: []byte{0x20}, expect: -1},
+		"negint -2^53":     {in: []byte{0x3b, 0, 0x1f, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff}, expect: -max},
+		"negint -(2^53+1)": {in: []byte{0x3b, 0, 0x20, 0, 0, 0, 0, 0, 0}, err: true},
+		"negint -2^64":     {in: []byte{0x3b, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff}, err: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := NewScanner(c.in).readFloat64()
+			if c.err {
+				if err == nil {
+					t.Fatalf("got %v, expected an error", got)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != c.expect {
+				t.Errorf("got %v, want %v", got, c.expect)
+			}
+		})
 	}
 }

@@ -228,11 +228,11 @@ func (d *ShapeDeserializer) ReadList(s *smithy.Schema) error {
 		d.head.Push(deserCtx{kind: deserCtxList, remaining: -1})
 		return nil
 	}
-	count, err := d.sc.readArg()
+	count, err := d.sc.readCount()
 	if err != nil {
 		return err
 	}
-	d.head.Push(deserCtx{kind: deserCtxList, remaining: int(count)})
+	d.head.Push(deserCtx{kind: deserCtxList, remaining: count})
 	return nil
 }
 
@@ -273,11 +273,11 @@ func (d *ShapeDeserializer) ReadMap(s *smithy.Schema) error {
 		d.head.Push(deserCtx{kind: deserCtxMap, remaining: -1})
 		return nil
 	}
-	count, err := d.sc.readArg()
+	count, err := d.sc.readCount()
 	if err != nil {
 		return err
 	}
-	d.head.Push(deserCtx{kind: deserCtxMap, remaining: int(count)})
+	d.head.Push(deserCtx{kind: deserCtxMap, remaining: count})
 	return nil
 }
 
@@ -323,11 +323,11 @@ func (d *ShapeDeserializer) ReadStruct(s *smithy.Schema) error {
 		d.head.Push(deserCtx{kind: deserCtxStruct, schema: s, remaining: -1})
 		return nil
 	}
-	count, err := d.sc.readArg()
+	count, err := d.sc.readCount()
 	if err != nil {
 		return err
 	}
-	d.head.Push(deserCtx{kind: deserCtxStruct, schema: s, remaining: int(count)})
+	d.head.Push(deserCtx{kind: deserCtxStruct, schema: s, remaining: count})
 	return nil
 }
 
@@ -388,11 +388,11 @@ func (d *ShapeDeserializer) ReadUnion(s *smithy.Schema) (*smithy.Schema, error) 
 			d.sc.off++
 			d.head.Push(deserCtx{kind: deserCtxUnion, schema: s, remaining: -1})
 		} else {
-			count, err := d.sc.readArg()
+			count, err := d.sc.readCount()
 			if err != nil {
 				return nil, err
 			}
-			d.head.Push(deserCtx{kind: deserCtxUnion, schema: s, remaining: int(count)})
+			d.head.Push(deserCtx{kind: deserCtxUnion, schema: s, remaining: count})
 		}
 	}
 
