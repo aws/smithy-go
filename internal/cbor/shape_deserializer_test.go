@@ -50,7 +50,7 @@ func TestOversizeLength(t *testing.T) {
 		{
 			name:    "skip",
 			payload: oversizedLengthToken(majorTypeString),
-			read:    func(d *ShapeDeserializer) error { return d.skip() },
+			read:    func(d *ShapeDeserializer) error { return d.sc.skip() },
 		},
 	}
 
@@ -99,10 +99,10 @@ func TestInBoundsLengths(t *testing.T) {
 
 	t.Run("skip", func(t *testing.T) {
 		d := NewShapeDeserializer([]byte{0x43, 1, 2, 3, 0x01})
-		if err := d.skip(); err != nil {
+		if err := d.sc.skip(); err != nil {
 			t.Fatal(err)
 		}
-		value, err := d.readInt64()
+		value, err := d.sc.readInt64()
 		if err != nil {
 			t.Fatal(err)
 		}
