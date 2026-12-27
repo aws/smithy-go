@@ -9,6 +9,7 @@ import (
 	"net/http"
 
 	"github.com/aws/smithy-go"
+	internalcbor "github.com/aws/smithy-go/internal/cbor"
 	internalerrors "github.com/aws/smithy-go/internal/errors"
 	internales "github.com/aws/smithy-go/internal/eventstream"
 	"github.com/aws/smithy-go/internal/serde"
@@ -17,7 +18,6 @@ import (
 	"github.com/aws/smithy-go/middleware"
 	"github.com/aws/smithy-go/traits"
 	smithyhttp "github.com/aws/smithy-go/transport/http"
-	internalcbor "github.com/aws/smithy-go/transport/http/protocol/internal/cbor"
 	internaljson "github.com/aws/smithy-go/transport/http/protocol/internal/json"
 )
 
