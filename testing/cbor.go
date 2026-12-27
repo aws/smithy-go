@@ -8,7 +8,7 @@ import (
 	"math/big"
 	"reflect"
 
-	"github.com/aws/smithy-go/encoding/cbor"
+	"github.com/aws/smithy-go/internal/cbor"
 )
 
 // CompareCBOR checks whether two CBOR values are equivalent.
@@ -28,7 +28,7 @@ func CompareCBOR(actual io.Reader, expect64 string) error {
 		return fmt.Errorf("read actual: %w", err)
 	}
 
-	av, err := cbor.Decode(ap)
+	av, err := decodeCBOR(ap)
 	if err != nil {
 		return fmt.Errorf("decode actual: %w", err)
 	}
@@ -38,7 +38,7 @@ func CompareCBOR(actual io.Reader, expect64 string) error {
 		return fmt.Errorf("decode expect64: %w", err)
 	}
 
-	ev, err := cbor.Decode(ep)
+	ev, err := decodeCBOR(ep)
 	if err != nil {
 		return fmt.Errorf("decode expect: %w", err)
 	}
@@ -46,30 +46,144 @@ func CompareCBOR(actual io.Reader, expect64 string) error {
 	return cmpCBOR(ev, av, "<root>")
 }
 
-func cmpCBOR(e, a cbor.Value, path string) error {
+// matches smithy-rs default
+const maxCBORDepth = 128
+
+type (
+	cborUint   uint64
+	cborNegInt uint64 // the encoded argument n, the value is -1-n
+	cborBytes  []byte
+	cborString string
+	cborList   []any
+	cborMap    map[string]any
+	cborBool   bool
+	cborFloat  float64
+	cborNull   struct{}
+	cborUndef  struct{}
+)
+
+type cborTag struct {
+	id    uint64
+	value any
+}
+
+func decodeCBOR(p []byte) (any, error) {
+	return readCBOR(cbor.NewScanner(p), 0)
+}
+
+func readCBOR(sc *cbor.Scanner, depth int) (any, error) {
+	tok, err := sc.Next()
+	if err != nil {
+		return nil, err
+	}
+	return decodeCBORToken(sc, tok, depth)
+}
+
+func decodeCBORToken(sc *cbor.Scanner, tok cbor.Token, depth int) (any, error) {
+	switch tok.Kind {
+	case cbor.KindUint:
+		return cborUint(tok.Uint), nil
+	case cbor.KindNegInt:
+		return cborNegInt(tok.Uint), nil
+	case cbor.KindBytes:
+		return cborBytes(tok.Bytes), nil
+	case cbor.KindString:
+		return cborString(tok.Bytes), nil
+	case cbor.KindBool:
+		return cborBool(tok.Bool), nil
+	case cbor.KindNull:
+		return cborNull{}, nil
+	case cbor.KindUndefined:
+		return cborUndef{}, nil
+	case cbor.KindFloat:
+		return cborFloat(tok.Float), nil
+	case cbor.KindBreak:
+		return nil, fmt.Errorf("unexpected break")
+	}
+
+	if depth >= maxCBORDepth {
+		return nil, fmt.Errorf("max nesting depth exceeded")
+	}
+
+	switch tok.Kind {
+	case cbor.KindArray:
+		return readCBORList(sc, tok.Len, tok.Indefinite, depth)
+	case cbor.KindMap:
+		return readCBORMap(sc, tok.Len, tok.Indefinite, depth)
+	default: // cbor.KindTag
+		v, err := readCBOR(sc, depth+1)
+		if err != nil {
+			return nil, fmt.Errorf("decode value: %w", err)
+		}
+		return &cborTag{id: tok.Uint, value: v}, nil
+	}
+}
+
+func readCBORList(sc *cbor.Scanner, n int, indefinite bool, depth int) (cborList, error) {
+	l := cborList{}
+	for i := 0; indefinite || i < n; i++ {
+		tok, err := sc.Next()
+		if err != nil {
+			return nil, fmt.Errorf("decode item: %w", err)
+		}
+		if indefinite && tok.Kind == cbor.KindBreak {
+			break
+		}
+
+		v, err := decodeCBORToken(sc, tok, depth+1)
+		if err != nil {
+			return nil, fmt.Errorf("decode item: %w", err)
+		}
+		l = append(l, v)
+	}
+	return l, nil
+}
+
+func readCBORMap(sc *cbor.Scanner, n int, indefinite bool, depth int) (cborMap, error) {
+	m := cborMap{}
+	for i := 0; indefinite || i < n; i++ {
+		k, err := sc.Next()
+		if err != nil {
+			return nil, fmt.Errorf("decode key: %w", err)
+		}
+		if indefinite && k.Kind == cbor.KindBreak {
+			break
+		}
+		if k.Kind != cbor.KindString {
+			return nil, fmt.Errorf("unexpected map key of kind %d", k.Kind)
+		}
+
+		v, err := readCBOR(sc, depth+1)
+		if err != nil {
+			return nil, fmt.Errorf("decode value: %w", err)
+		}
+		m[string(k.Bytes)] = v
+	}
+	return m, nil
+}
+
+func cmpCBOR(e, a any, path string) error {
 	switch v := e.(type) {
-	case cbor.Uint, cbor.NegInt, cbor.Slice, cbor.String, cbor.Bool, *cbor.Nil, *cbor.Undefined:
+	case cborUint, cborNegInt, cborBytes, cborString, cborBool, cborNull, cborUndef:
 		if !reflect.DeepEqual(e, a) {
 			return fmt.Errorf("%s: %v != %v", path, e, a)
 		}
 		return nil
-	case cbor.List:
+	case cborList:
 		return cmpList(v, a, path)
-	case cbor.Map:
+	case cborMap:
 		return cmpMap(v, a, path)
-	case *cbor.Tag:
+	case *cborTag:
 		return cmpTag(v, a, path)
-	case cbor.Float32:
-		return cmpFloat(float64(v), a, path)
-	case cbor.Float64:
+	case cborFloat:
 		return cmpFloat(float64(v), a, path)
 	default:
 		return fmt.Errorf("%s: unrecognized variant %T", path, e)
 	}
 }
 
-func cmpList(e cbor.List, a cbor.Value, path string) error {
-	av, ok := a.(cbor.List)
+func cmpList(e cborList, a any, path string) error {
+	av, ok := a.(cborList)
 	if !ok {
 		return fmt.Errorf("%s: %T != %T", path, e, a)
 	}
@@ -87,8 +201,8 @@ func cmpList(e cbor.List, a cbor.Value, path string) error {
 	return nil
 }
 
-func cmpMap(e cbor.Map, a cbor.Value, path string) error {
-	av, ok := a.(cbor.Map)
+func cmpMap(e cborMap, a any, path string) error {
+	av, ok := a.(cborMap)
 	if !ok {
 		return fmt.Errorf("%s: %T != %T", path, e, a)
 	}
@@ -111,29 +225,29 @@ func cmpMap(e cbor.Map, a cbor.Value, path string) error {
 	return nil
 }
 
-func cmpTag(e *cbor.Tag, a cbor.Value, path string) error {
-	av, ok := a.(*cbor.Tag)
+func cmpTag(e *cborTag, a any, path string) error {
+	av, ok := a.(*cborTag)
 	if !ok {
 		return fmt.Errorf("%s: %T != %T", path, e, a)
 	}
 
-	if e.ID != av.ID {
-		return fmt.Errorf("%s: tag ID %d != %d", path, e.ID, av.ID)
+	if e.id != av.id {
+		return fmt.Errorf("%s: tag ID %d != %d", path, e.id, av.id)
 	}
 
 	// an epoch timestamp may be written as an integer or a float
-	if e.ID == 1 {
-		if _, ok := asBigInt(e.Value); ok {
-			if f, ok := asFloat64(av.Value); ok {
-				return cmpFloat(f, e.Value, path)
+	if e.id == 1 {
+		if _, ok := asBigInt(e.value); ok {
+			if f, ok := asFloat64(av.value); ok {
+				return cmpFloat(f, e.value, path)
 			}
 		}
 	}
 
-	return cmpCBOR(e.Value, av.Value, path)
+	return cmpCBOR(e.value, av.value, path)
 }
 
-func cmpFloat(e float64, a cbor.Value, path string) error {
+func cmpFloat(e float64, a any, path string) error {
 	if f, ok := asFloat64(a); ok {
 		if math.IsNaN(e) || math.IsNaN(f) {
 			if math.IsNaN(e) != math.IsNaN(f) {
@@ -149,7 +263,7 @@ func cmpFloat(e float64, a cbor.Value, path string) error {
 
 	n, ok := asBigInt(a)
 	if !ok {
-		return fmt.Errorf("%s: %T != %T", path, cbor.Float64(e), a)
+		return fmt.Errorf("%s: %T != %T", path, cborFloat(e), a)
 	}
 	if math.IsNaN(e) || math.IsInf(e, 0) || (e == 0 && math.Signbit(e)) {
 		return fmt.Errorf("%s: %v != %v", path, e, n)
@@ -160,26 +274,19 @@ func cmpFloat(e float64, a cbor.Value, path string) error {
 	return nil
 }
 
-func asFloat64(v cbor.Value) (float64, bool) {
-	switch f := v.(type) {
-	case cbor.Float32:
-		return float64(f), true
-	case cbor.Float64:
-		return float64(f), true
-	}
-	return 0, false
+func asFloat64(v any) (float64, bool) {
+	f, ok := v.(cborFloat)
+	return float64(f), ok
 }
 
-func asBigInt(v cbor.Value) (*big.Int, bool) {
+func asBigInt(v any) (*big.Int, bool) {
 	switch n := v.(type) {
-	case cbor.Uint:
+	case cborUint:
 		return new(big.Int).SetUint64(uint64(n)), true
-	case cbor.NegInt:
-		// NegInt(0) is the wraparound value -2^64
-		if n == 0 {
-			return new(big.Int).Neg(new(big.Int).Lsh(big.NewInt(1), 64)), true
-		}
-		return new(big.Int).Neg(new(big.Int).SetUint64(uint64(n))), true
+	case cborNegInt:
+		neg := new(big.Int).SetUint64(uint64(n))
+		neg.Add(neg, big.NewInt(1))
+		return neg.Neg(neg), true
 	}
 	return nil, false
 }

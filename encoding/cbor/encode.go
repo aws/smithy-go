@@ -180,6 +180,9 @@ func encodeArg[I int | uint64](t majorType, arg I, p []byte) int {
 //
 // This is used by the encoder for the purpose of embedding document shapes.
 // Decode will never return values of this type.
+//
+// Deprecated: Unused. The schema-based CBOR codec reads CBOR with an internal
+// pull-based decoder instead.
 type EncodeRaw []byte
 
 func (v EncodeRaw) len() int { return len(v) }
@@ -193,6 +196,10 @@ func (v EncodeRaw) encode(p []byte) int {
 //
 // This is used by the encoder for the purpose of embedding integrals in
 // document shapes. Decode will never return values of this type.
+//
+// Deprecated: Only the deprecated document/cbor package uses this. The
+// schema-based CBOR codec reads CBOR with an internal pull-based decoder
+// instead.
 type EncodeFixedUint uint64
 
 func (EncodeFixedUint) len() int { return 9 }
@@ -207,6 +214,10 @@ func (v EncodeFixedUint) encode(p []byte) int {
 //
 // This is used by the encoder for the purpose of embedding integrals in
 // document shapes. Decode will never return values of this type.
+//
+// Deprecated: Only the deprecated document/cbor package uses this. The
+// schema-based CBOR codec reads CBOR with an internal pull-based decoder
+// instead.
 type EncodeFixedNegInt uint64
 
 func (EncodeFixedNegInt) len() int { return 9 }

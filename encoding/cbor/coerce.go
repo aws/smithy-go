@@ -14,6 +14,9 @@ func fmtNegint(v NegInt) string {
 }
 
 // AsInt8 coerces a Value to its int8 representation if possible.
+//
+// Deprecated: Unused. The schema-based CBOR codec reads CBOR with an internal
+// pull-based decoder instead.
 func AsInt8(v Value) (int8, error) {
 	const max8 = 0x7f
 
@@ -33,6 +36,9 @@ func AsInt8(v Value) (int8, error) {
 }
 
 // AsInt16 coerces a Value to its int16 representation if possible.
+//
+// Deprecated: Unused. The schema-based CBOR codec reads CBOR with an internal
+// pull-based decoder instead.
 func AsInt16(v Value) (int16, error) {
 	const max16 = 0x7fff
 
@@ -52,6 +58,9 @@ func AsInt16(v Value) (int16, error) {
 }
 
 // AsInt32 coerces a Value to its int32 representation if possible.
+//
+// Deprecated: Unused. The schema-based CBOR codec reads CBOR with an internal
+// pull-based decoder instead.
 func AsInt32(v Value) (int32, error) {
 	const max32 = 0x7fffffff
 
@@ -71,6 +80,10 @@ func AsInt32(v Value) (int32, error) {
 }
 
 // AsInt64 coerces a Value to its int64 representation if possible.
+//
+// Deprecated: Only the deprecated document/cbor package uses this. The
+// schema-based CBOR codec reads CBOR with an internal pull-based decoder
+// instead.
 func AsInt64(v Value) (int64, error) {
 	const max64 = 0x7fffffff_ffffffff
 
@@ -94,6 +107,9 @@ func AsInt64(v Value) (int64, error) {
 // A float32 may be represented by any of the following alternatives:
 //   - cbor uint (if within lossless range)
 //   - cbor -int (if within lossless range)
+//
+// Deprecated: Unused. The schema-based CBOR codec reads CBOR with an internal
+// pull-based decoder instead.
 func AsFloat32(v Value) (float32, error) {
 	const maxLosslessFloat32 = 1 << 24
 
@@ -120,6 +136,9 @@ func AsFloat32(v Value) (float32, error) {
 //   - float32
 //   - cbor uint (if within lossless range)
 //   - cbor -int (if within lossless range)
+//
+// Deprecated: Unused. The schema-based CBOR codec reads CBOR with an internal
+// pull-based decoder instead.
 func AsFloat64(v Value) (float64, error) {
 	const maxLosslessFloat64 = 1 << 54
 
@@ -153,6 +172,9 @@ func AsFloat64(v Value) (float64, error) {
 //   - cbor -int (within int64 bounds)
 //
 // Tag number 0 (date-time RFC3339) is not supported.
+//
+// Deprecated: Unused. The schema-based CBOR codec reads CBOR with an internal
+// pull-based decoder instead.
 func AsTime(v Value) (time.Time, error) {
 	const tagEpoch = 1
 
@@ -186,6 +208,10 @@ func AsTime(v Value) (time.Time, error) {
 //   - NegInt
 //   - Tag (type 2/3, where tagged value is a Slice)
 //   - Nil
+//
+// Deprecated: Only the deprecated document/cbor package uses this. The
+// schema-based CBOR codec reads CBOR with an internal pull-based decoder
+// instead.
 func AsBigInt(v Value) (*big.Int, error) {
 	switch vv := v.(type) {
 	case Uint:

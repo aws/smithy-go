@@ -5,4 +5,7 @@
 // application use. Callers using the document type with SDK clients should use
 // the embedded NewLazyDocument() API in the SDK package to create document
 // types.
+//
+// Deprecated: This package has no exported API and no users, and document
+// support for CBOR protocols is disabled.
 package cbor
