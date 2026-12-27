@@ -1,0 +1,7 @@
+{
+    "id": "98bf157d-5c32-42e0-aab4-4c2dc3a91e14",
+    "type": "bugfix",
+    "collapse": false,
+    "description": "Reduce allocations when splitting HTTP header lists.",
+    "modules": ["."]
+}
