@@ -5,6 +5,8 @@ import (
 	"errors"
 	"math"
 	"math/big"
+	"slices"
+	"sync"
 	"time"
 
 	"github.com/aws/smithy-go"
@@ -26,6 +28,19 @@ type ShapeSerializer struct {
 	rootSchema *smithy.Schema
 }
 
+// maxCacheableBuf bounds what a pooled serializer retains. It matches the bound
+// on pooled response buffers.
+const maxCacheableBuf = 64 * 1024
+
+var serPool = sync.Pool{
+	New: func() any {
+		return &ShapeSerializer{
+			buf:  make([]byte, 0, 1024),
+			head: make([]byte, 0, 16),
+		}
+	},
+}
+
 // ShapeSerializerOptions configures ShapeSerializer.
 type ShapeSerializerOptions struct{}
 
@@ -33,11 +48,25 @@ var _ smithy.ShapeSerializer = (*ShapeSerializer)(nil)
 
 // NewShapeSerializer creates a new ShapeSerializer.
 func NewShapeSerializer(opts ...func(*ShapeSerializerOptions)) *ShapeSerializer {
-	o := ShapeSerializerOptions{}
+	s := serPool.Get().(*ShapeSerializer)
+	s.buf = s.buf[:0]
+	s.head = s.head[:0]
+	s.opts = ShapeSerializerOptions{}
 	for _, fn := range opts {
-		fn(&o)
+		fn(&s.opts)
 	}
-	return &ShapeSerializer{opts: o}
+	return s
+}
+
+// Close returns the serializer to the pool for reuse. The serializer must not be
+// used afterwards. Slices returned by Bytes remain valid.
+func (s *ShapeSerializer) Close() {
+	if cap(s.buf) > maxCacheableBuf {
+		return
+	}
+	s.rootSchema = nil
+	s.err = nil
+	serPool.Put(s)
 }
 
 // SerializationError returns the first error hit while writing a value. The
@@ -52,9 +81,14 @@ func (s *ShapeSerializer) setErr(err error) {
 	}
 }
 
-// Bytes returns the serialized CBOR bytes.
+// Bytes returns the serialized CBOR bytes, safe to retain after Close. A buffer
+// too large to pool is handed over as is, since Close will not reuse it.
 func (s *ShapeSerializer) Bytes() []byte {
-	return s.buf
+	if cap(s.buf) > maxCacheableBuf {
+		return s.buf
+	}
+
+	return append([]byte(nil), s.buf...)
 }
 
 // IsUnitShape returns true if the serialized content represents a Unit shape
@@ -284,11 +318,21 @@ func (s *ShapeSerializer) writeBignum(v *big.Int) {
 		n := new(big.Int).Add(v, bigOne)
 		n.Neg(n)
 		s.writeArg(majorTypeTag, tagNegBignum)
-		s.writeByteString(n.Bytes())
+		s.writeMagnitude(n)
 		return
 	}
 	s.writeArg(majorTypeTag, tagUnsignedBignum)
-	s.writeByteString(v.Bytes())
+	s.writeMagnitude(v)
+}
+
+// writeMagnitude writes the absolute value of v as a byte string, directly into
+// the buffer where [big.Int.Bytes] would allocate a copy first.
+func (s *ShapeSerializer) writeMagnitude(v *big.Int) {
+	size := (v.BitLen() + 7) / 8
+	s.writeArg(majorTypeSlice, uint64(size))
+	s.buf = slices.Grow(s.buf, size)
+	v.FillBytes(s.buf[len(s.buf) : len(s.buf)+size])
+	s.buf = s.buf[:len(s.buf)+size]
 }
 
 // WriteBigDecimal implements [smithy.ShapeSerializer].

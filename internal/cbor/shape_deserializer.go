@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"math/big"
+	"sync"
 	"time"
 
 	"github.com/aws/smithy-go"
@@ -41,16 +42,33 @@ type ShapeDeserializerOptions struct{}
 
 var _ smithy.ShapeDeserializer = (*ShapeDeserializer)(nil)
 
+var deserPool = sync.Pool{
+	New: func() any {
+		return &ShapeDeserializer{head: serde.NewStack[deserCtx]()}
+	},
+}
+
 // NewShapeDeserializer creates a new ShapeDeserializer.
 func NewShapeDeserializer(p []byte, opts ...func(*ShapeDeserializerOptions)) *ShapeDeserializer {
-	o := ShapeDeserializerOptions{}
+	d := deserPool.Get().(*ShapeDeserializer)
+	d.sc = Scanner{p: p}
+	d.head.Reset()
+	d.opts = ShapeDeserializerOptions{}
 	for _, fn := range opts {
-		fn(&o)
+		fn(&d.opts)
 	}
-
-	d := &ShapeDeserializer{sc: Scanner{p: p}, head: serde.NewStack[deserCtx](), opts: o}
 	d.arena.Reset(len(p) / serde.ArenaPayloadFactor)
 	return d
+}
+
+// Close returns the deserializer to the pool for reuse. The deserializer must
+// not be used afterwards. Values it has read remain valid.
+func (d *ShapeDeserializer) Close() {
+	// drop references to the payload and the arena so the pool does not pin them
+	d.sc = Scanner{}
+	d.head.Reset()
+	d.arena.Reset(0)
+	deserPool.Put(d)
 }
 
 // ReadNil implements [smithy.ShapeDeserializer].

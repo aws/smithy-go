@@ -101,6 +101,10 @@ func (jv Value) Null() {
 
 // BigInteger encodes v as JSON value
 func (jv Value) BigInteger(v *big.Int) {
+	if v != nil && v.IsInt64() {
+		jv.Long(v.Int64())
+		return
+	}
 	jv.w.Write([]byte(v.Text(10)))
 }
 
