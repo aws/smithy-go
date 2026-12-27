@@ -225,3 +225,35 @@ func TestEpochSeconds(t *testing.T) {
 		t.Errorf("expected %v, got %v", e, a)
 	}
 }
+
+func TestFormatDateTimePrecision(t *testing.T) {
+	for _, tc := range []struct {
+		value time.Time
+		want  string
+	}{
+		{time.Unix(0, 999999), "1970-01-01T00:00:00Z"},
+		{time.Unix(0, 120999999), "1970-01-01T00:00:00.12Z"},
+		{time.Unix(-1, 999999999), "1969-12-31T23:59:59.999Z"},
+	} {
+		if got := FormatDateTime(tc.value); got != tc.want {
+			t.Errorf("FormatDateTime(%v) = %q, want %q", tc.value, got, tc.want)
+		}
+	}
+}
+
+func BenchmarkFormatDateTime(b *testing.B) {
+	for _, tc := range []struct {
+		name  string
+		value time.Time
+	}{
+		{"Seconds", time.Unix(1700000000, 0).UTC()},
+		{"Milliseconds", time.Unix(1700000000, 123000000).UTC()},
+		{"Nanoseconds", time.Unix(1700000000, 123456789).In(time.FixedZone("PST", -8*3600))},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			for b.Loop() {
+				FormatDateTime(tc.value)
+			}
+		})
+	}
+}

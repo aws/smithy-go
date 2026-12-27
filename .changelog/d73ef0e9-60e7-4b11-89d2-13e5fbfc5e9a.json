@@ -1,0 +1,9 @@
+{
+    "id": "d73ef0e9-60e7-4b11-89d2-13e5fbfc5e9a",
+    "type": "bugfix",
+    "description": "Reduce the cost of formatting date-time timestamps.",
+    "collapse": false,
+    "modules": [
+        "."
+    ]
+}
