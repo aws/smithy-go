@@ -1,0 +1,9 @@
+{
+    "id": "c81a3446-5a94-4b22-ba5e-5630509ccd07",
+    "type": "bugfix",
+    "collapse": false,
+    "description": "Fix `go install` failing on `transport/http/protocol`, which held only test files.",
+    "modules": [
+        "."
+    ]
+}
