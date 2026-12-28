@@ -158,17 +158,15 @@ func readHeaders(r io.Reader, scratch *decodeScratch, n int, crc *uint32) (Heade
 	}
 	block := scratch.headers[:n]
 
-	read, err := io.ReadFull(r, block)
-	if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
+	if _, err := io.ReadFull(r, block); err != nil {
 		return nil, err
 	}
-	block = block[:read]
 	*crc = crc32.Update(*crc, crc32IEEETable, block)
 
 	if hs, ok := parseHeaders(block); ok {
 		return hs, nil
 	}
-	// the block is truncated or malformed, let the stream decoder say how
+	// the block is malformed, let the stream decoder say how
 	return decodeHeaders(bytes.NewReader(block))
 }
 

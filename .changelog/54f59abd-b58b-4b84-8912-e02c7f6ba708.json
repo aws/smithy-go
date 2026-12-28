@@ -1,0 +1,7 @@
+{
+    "id": "54f59abd-b58b-4b84-8912-e02c7f6ba708",
+    "type": "bugfix",
+    "collapse": false,
+    "description": "Return an error from event stream readers when the connection breaks before the stream ends. Decoder.Decode now returns io.ErrUnexpectedEOF for a message cut off in its headers.",
+    "modules": ["."]
+}

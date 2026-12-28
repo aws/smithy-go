@@ -2,9 +2,12 @@ package eventstream
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
+	"io"
 	"sync"
 	"testing"
+	"testing/iotest"
 
 	"github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/eventstream"
@@ -54,4 +57,30 @@ func TestCodecConcurrentDeserialization(t *testing.T) {
 	}
 	close(start)
 	wg.Wait()
+}
+
+func TestCodecDeserializeTruncatedStream(t *testing.T) {
+	var encoded bytes.Buffer
+	message := eventstream.Message{Payload: []byte("payload")}
+	message.Headers.Set(eventstream.MessageTypeHeader, eventstream.StringValue(eventstream.EventMessageType))
+	message.Headers.Set(eventstream.EventTypeHeader, eventstream.StringValue("FutureEvent"))
+	if err := eventstream.NewEncoder().Encode(&encoded, message); err != nil {
+		t.Fatal(err)
+	}
+
+	codec := &Codec{}
+	// net/http reports a connection that breaks mid-body as io.ErrUnexpectedEOF
+	for n := 0; n < encoded.Len(); n++ {
+		body := io.MultiReader(bytes.NewReader(encoded.Bytes()[:n]), iotest.ErrReader(io.ErrUnexpectedEOF))
+		if _, err := codec.DeserializeEventMessage(nil, nil, body); !errors.Is(err, io.ErrUnexpectedEOF) {
+			t.Errorf("cut after %d of %d bytes: expect %v, got %v", n, encoded.Len(), io.ErrUnexpectedEOF, err)
+		}
+	}
+}
+
+func TestCodecDeserializeEndOfStream(t *testing.T) {
+	codec := &Codec{}
+	if _, err := codec.DeserializeEventMessage(nil, nil, bytes.NewReader(nil)); err != io.EOF {
+		t.Errorf("expect %v, got %v", io.EOF, err)
+	}
 }
