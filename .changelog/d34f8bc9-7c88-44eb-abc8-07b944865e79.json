@@ -1,5 +1,5 @@
 {
-  "description": "Deprecate the `document/cbor` package, and the unused `encoding/cbor` functions `AsInt8`, `AsInt16`, `AsInt32`, `AsInt64`, `AsFloat32`, `AsFloat64`, `AsTime` and `AsBigInt` and types `EncodeRaw`, `EncodeFixedUint` and `EncodeFixedNegInt`.",
+  "description": "Deprecate the `document/cbor` and `encoding/cbor` packages.",
   "id": "d34f8bc9-7c88-44eb-abc8-07b944865e79",
   "collapse": false,
   "type": "feature",

@@ -1,0 +1,9 @@
+{
+  "description": "Fix the rpcv2Cbor deserializer reading integers beyond 2^53 into floating point members with silent rounding. They are now rejected.",
+  "id": "18b94362-e0df-4d72-9986-be5a9c230cd2",
+  "collapse": false,
+  "type": "bugfix",
+  "modules": [
+    "."
+  ]
+}

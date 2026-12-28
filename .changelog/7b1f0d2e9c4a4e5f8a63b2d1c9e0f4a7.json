@@ -2,7 +2,7 @@
     "id": "7b1f0d2e-9c4a-4e5f-8a63-b2d1c9e0f4a7",
     "type": "bugfix",
     "collapse": false,
-    "description": "Replace encoding/xml with a dedicated parser when deserializing XML protocol responses, parse ec2Query responses once, stop dropping errors found between the items of a list or map, fix map entries with extra or reordered children, and reject map entries that are missing a key or a value.",
+    "description": "Fix XML protocol deserialization dropping errors found between the items of a list or map and mishandling map entries with extra or reordered children. Map entries missing a key or a value are now rejected.",
     "modules": [
         "."
     ]

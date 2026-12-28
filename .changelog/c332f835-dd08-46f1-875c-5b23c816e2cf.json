@@ -1,5 +1,5 @@
 {
-  "description": "Fix the rpcv2Cbor deserializer accepting array and map lengths of 2^63 or more as empty or indefinite-length containers, and reading integers beyond 2^53 into floating point members with silent rounding. Both are now rejected.",
+  "description": "Fix the rpcv2Cbor deserializer accepting array and map lengths of 2^63 or more as empty or indefinite-length containers. They are now rejected.",
   "id": "c332f835-dd08-46f1-875c-5b23c816e2cf",
   "collapse": false,
   "type": "bugfix",
