@@ -1,9 +1,0 @@
-{
-    "id": "7b1f0d2e-9c4a-4e5f-8a63-b2d1c9e0f4a7",
-    "type": "bugfix",
-    "collapse": false,
-    "description": "Fix XML protocol deserialization dropping errors found between the items of a list or map and mishandling map entries with extra or reordered children. Map entries missing a key or a value are now rejected.",
-    "modules": [
-        "."
-    ]
-}

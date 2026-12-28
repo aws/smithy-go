@@ -1,9 +1,0 @@
-{
-    "id": "b446f206-cd10-4dc5-b03b-aa89300344c9",
-    "type": "bugfix",
-    "collapse": false,
-    "description": "Fix a performance bug where ec2query responses were double-parsed.",
-    "modules": [
-        "."
-    ]
-}

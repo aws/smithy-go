@@ -1,9 +1,0 @@
-{
-  "description": "Fix the rpcv2Cbor deserializer crashing with a stack overflow on a response that nests arrays or maps deeply inside a member the client does not model. Skipped members are now limited to 128 levels of nesting, and unterminated indefinite-length items, non-string map keys and unassigned simple values inside them are rejected.",
-  "id": "abc465ef-f1f3-4a5f-bdb7-a415bb55077d",
-  "collapse": false,
-  "type": "bugfix",
-  "modules": [
-    "."
-  ]
-}

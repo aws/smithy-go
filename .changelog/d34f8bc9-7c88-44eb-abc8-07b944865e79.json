@@ -1,9 +1,0 @@
-{
-  "description": "Deprecate the `document/cbor` and `encoding/cbor` packages.",
-  "id": "d34f8bc9-7c88-44eb-abc8-07b944865e79",
-  "collapse": false,
-  "type": "feature",
-  "modules": [
-    "."
-  ]
-}

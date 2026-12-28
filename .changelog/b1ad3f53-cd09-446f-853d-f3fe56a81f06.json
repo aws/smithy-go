@@ -1,9 +1,0 @@
-{
-    "id": "b1ad3f53-cd09-446f-853d-f3fe56a81f06",
-    "type": "feature",
-    "collapse": false,
-    "description": "Reduce allocations and CPU in the schema serde runtime, including, but not limited to:\n    * Pooling serializers, deserializers and response buffers.\n    * Formatting times and header names without intermediate allocations.\n    * Formatting bignums without intermediate allocations.\n    * Formatting event stream messages without intermediate allocations.",
-    "modules": [
-        "."
-    ]
-}
