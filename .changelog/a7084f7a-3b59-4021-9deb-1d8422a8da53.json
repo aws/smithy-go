@@ -1,0 +1,9 @@
+{
+    "id": "a7084f7a-3b59-4021-9deb-1d8422a8da53",
+    "type": "feature",
+    "collapse": false,
+    "description": "Reduce allocations and CPU in protocol request serialization and response deserialization: set request streams without cloning the request, build REST requests with fewer allocations, pool the XML deserializer, hand over large serialized bodies without copying them, and parse XML error responses without encoding/xml.",
+    "modules": [
+        "."
+    ]
+}

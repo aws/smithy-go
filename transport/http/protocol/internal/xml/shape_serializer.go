@@ -93,8 +93,13 @@ func (s *ShapeSerializer) Close() {
 	serPool.Put(s)
 }
 
-// Bytes returns a copy of the serialized XML bytes, safe to retain after Close.
+// Bytes returns the serialized XML bytes, safe to retain after Close.
 func (s *ShapeSerializer) Bytes() []byte {
+	// Close drops a buffer too large to pool, so it can be handed over as is
+	if cap(s.w.buf) > maxCacheableBuf {
+		return s.w.buf
+	}
+
 	return append([]byte(nil), s.w.buf...)
 }
 

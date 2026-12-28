@@ -44,7 +44,8 @@ func (h HeaderValue) modifyHeader(value string) {
 	if h.append {
 		h.header[h.key] = append(h.header[h.key], value)
 	} else {
-		h.header[h.key] = append(h.header[h.key][:0], value)
+		// the slice being replaced may be shared, so it is not written into
+		h.header[h.key] = []string{value}
 	}
 }
 

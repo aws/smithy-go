@@ -354,7 +354,7 @@ func BenchmarkSerializeRequest(b *testing.B) {
 
 // responsePayload produces a response body for a protocol by serializing the
 // expected output and, where needed, adding the protocol's wrapper.
-func responsePayload(b *testing.B, c benchCase, n int) []byte {
+func responsePayload(b testing.TB, c benchCase, n int) []byte {
 	var in smithy.Serializable = &body{newItems(n)}
 	p := c.p
 	if c.name == "awsQuery" {

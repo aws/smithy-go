@@ -47,6 +47,11 @@ type ShapeDeserializer struct {
 	peekedEscaped bool
 
 	arena serde.StringArena
+
+	// the @jsonName members of the shape last looked in, as consecutive keys
+	// are mostly of one shape
+	namesOf *smithy.Schema
+	names   map[string]*smithy.Schema
 }
 
 var deserPool = sync.Pool{
@@ -86,6 +91,7 @@ func (d *ShapeDeserializer) Close() {
 	d.head.Reset()
 	d.peeked = nil
 	d.arena.Reset(0)
+	d.namesOf, d.names = nil, nil
 	if cap(d.unquoted) > 64<<10 {
 		d.unquoted = nil
 	}
@@ -486,22 +492,9 @@ func (d *ShapeDeserializer) ReadStructMember() (*smithy.Schema, error) {
 		return nil, fmt.Errorf("ReadStructMember called without ReadStruct?")
 	}
 
-	member, err := memberFromToken(top.schema, tok, d.p.escaped)
+	member, err := lookupMember(d, top.schema, tok, d.p.escaped)
 	if err != nil {
 		return nil, err
-	}
-
-	if member == nil && d.opts.UseJSONName {
-		key, err := unquote(tok)
-		if err != nil {
-			return nil, err
-		}
-		for _, m := range top.schema.Members() {
-			if jn, ok := smithy.SchemaTrait[*traits.JSONName](m); ok && jn.Name == key {
-				member = m
-				break
-			}
-		}
 	}
 	if member == nil {
 		if err := d.p.Skip(); err != nil {
@@ -550,22 +543,9 @@ func (d *ShapeDeserializer) ReadUnion(s *smithy.Schema) (*smithy.Schema, error) 
 			return nil, nil
 		}
 
-		member, err := memberFromToken(s, tok, d.p.escaped)
+		member, err := lookupMember(d, s, tok, d.p.escaped)
 		if err != nil {
 			return nil, err
-		}
-
-		if member == nil && d.opts.UseJSONName {
-			key, err := unquote(tok)
-			if err != nil {
-				return nil, err
-			}
-			for _, m := range s.Members() {
-				if jn, ok := smithy.SchemaTrait[*traits.JSONName](m); ok && jn.Name == key {
-					member = m
-					break
-				}
-			}
 		}
 		if member == nil {
 			if err := d.p.Skip(); err != nil {
@@ -645,8 +625,33 @@ func (d *ShapeDeserializer) readTimeText() (string, bool, error) {
 	return serde.UnsafeString(s), true, nil
 }
 
-func memberFromToken(s *smithy.Schema, tok []byte, escaped bool) (*smithy.Schema, error) {
+// lookupMember returns the member of s named by the object key tok, or nil if
+// there is none. A member's @jsonName takes precedence over another member's
+// name.
+//
+// This is kept as one function: it runs for every object key, and another call
+// level is measurable.
+func lookupMember(d *ShapeDeserializer, s *smithy.Schema, tok []byte, escaped bool) (*smithy.Schema, error) {
 	inner := tok[1 : len(tok)-1]
+	if d.opts.UseJSONName {
+		if s != d.namesOf {
+			d.namesOf, d.names = s, getExt(s).byJSONName
+		}
+		if byName := d.names; byName != nil {
+			key := inner
+			if escaped {
+				unq, ok := d.unquoteTemp(tok)
+				if !ok {
+					return nil, fmt.Errorf("cannot unquote %s", tok)
+				}
+				key = unq
+			}
+			if m := byName[string(key)]; m != nil {
+				return m, nil
+			}
+		}
+	}
+
 	if m := memberByBytes(s, inner); m != nil {
 		return m, nil
 	}
@@ -812,22 +817,9 @@ func (d *ShapeDeserializer) DirectReadStruct(schema *smithy.Schema, memberFn fun
 
 		keyEscaped := d.p.escaped
 
-		member, err := memberFromToken(schema, tok, keyEscaped)
+		member, err := lookupMember(d, schema, tok, keyEscaped)
 		if err != nil {
 			return err
-		}
-
-		if member == nil && d.opts.UseJSONName {
-			key, qerr := unquote(tok)
-			if qerr != nil {
-				return qerr
-			}
-			for _, m := range schema.Members() {
-				if jn, ok := smithy.SchemaTrait[*traits.JSONName](m); ok && jn.Name == key {
-					member = m
-					break
-				}
-			}
 		}
 		if member == nil {
 			if err := d.p.Skip(); err != nil {
@@ -890,22 +882,9 @@ func (d *ShapeDeserializer) DirectReadUnion(schema *smithy.Schema, memberFn func
 			continue
 		}
 
-		member, err = memberFromToken(schema, tok, keyEscaped)
+		member, err = lookupMember(d, schema, tok, keyEscaped)
 		if err != nil {
 			return err
-		}
-
-		if member == nil && d.opts.UseJSONName {
-			key, err := unquote(tok)
-			if err != nil {
-				return err
-			}
-			for _, m := range schema.Members() {
-				if jn, ok := smithy.SchemaTrait[*traits.JSONName](m); ok && jn.Name == key {
-					member = m
-					break
-				}
-			}
 		}
 		if member == nil {
 			if err := d.p.Skip(); err != nil {

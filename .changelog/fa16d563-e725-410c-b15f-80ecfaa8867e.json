@@ -1,0 +1,9 @@
+{
+    "id": "fa16d563-e725-410c-b15f-80ecfaa8867e",
+    "type": "bugfix",
+    "collapse": false,
+    "description": "Fix restJson1 deserialization assigning a value to the wrong member when a member's @jsonName is the same as another member's name, and speed up lookup of members with @jsonName.",
+    "modules": [
+        "."
+    ]
+}

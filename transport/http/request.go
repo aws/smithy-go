@@ -9,7 +9,14 @@ import (
 	"strings"
 
 	iointernal "github.com/aws/smithy-go/transport/http/internal/io"
+	"github.com/aws/smithy-go/transport/http/internal/request"
 )
+
+func init() {
+	request.SetStream = func(req any, reader io.Reader) error {
+		return req.(*Request).setStream(reader)
+	}
+}
 
 // Request provides the HTTP specific request structure for HTTP specific
 // middleware steps to use to serialize input, and send an operation's request.
@@ -123,7 +130,13 @@ func (r *Request) IsStreamSeekable() bool {
 // left unchanged otherwise.
 func (r *Request) SetStream(reader io.Reader) (rc *Request, err error) {
 	rc = r.Clone()
+	if err := rc.setStream(reader); err != nil {
+		return r, err
+	}
+	return rc, nil
+}
 
+func (r *Request) setStream(reader io.Reader) error {
 	if reader == http.NoBody {
 		reader = nil
 	}
@@ -134,7 +147,7 @@ func (r *Request) SetStream(reader io.Reader) (rc *Request, err error) {
 	case io.Seeker:
 		n, err := v.Seek(0, io.SeekCurrent)
 		if err != nil {
-			return r, err
+			return err
 		}
 		isStreamSeekable = true
 		streamStartPos = n
@@ -144,23 +157,24 @@ func (r *Request) SetStream(reader io.Reader) (rc *Request, err error) {
 		// streams.
 		length, ok, err := streamLength(reader, false, 0)
 		if err != nil {
-			return nil, err
+			return err
 		} else if ok && length == 0 {
 			reader = nil
 		}
 	}
 
-	rc.stream = reader
-	rc.isStreamSeekable = isStreamSeekable
-	rc.streamStartPos = streamStartPos
-
-	if n, ok, err := rc.StreamLength(); err != nil {
-		return rc, err
-	} else if ok {
-		rc.ContentLength = n
+	n, ok, err := streamLength(reader, isStreamSeekable, streamStartPos)
+	if err != nil {
+		return err
+	}
+	if ok {
+		r.ContentLength = n
 	}
 
-	return rc, err
+	r.stream = reader
+	r.isStreamSeekable = isStreamSeekable
+	r.streamStartPos = streamStartPos
+	return nil
 }
 
 // Build returns a build standard HTTP request value from the Smithy request.

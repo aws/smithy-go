@@ -12,6 +12,7 @@ import (
 	"github.com/aws/smithy-go/internal/serde"
 	internalsync "github.com/aws/smithy-go/internal/sync"
 	smithyhttp "github.com/aws/smithy-go/transport/http"
+	"github.com/aws/smithy-go/transport/http/internal/request"
 	internalquery "github.com/aws/smithy-go/transport/http/protocol/internal/query"
 	internalxml "github.com/aws/smithy-go/transport/http/protocol/internal/xml"
 )
@@ -94,12 +95,9 @@ func (p *Protocol) SerializeRequest(
 		return &smithy.SerializationError{Err: err}
 	}
 
-	sreq, err := req.SetStream(bytes.NewReader(ss.Bytes()))
-	if err != nil {
+	if err := request.SetStream(req, bytes.NewReader(ss.Bytes())); err != nil {
 		return fmt.Errorf("set stream: %w", err)
 	}
-
-	*req = *sreq
 	return nil
 }
 
@@ -134,7 +132,9 @@ func (p *Protocol) DeserializeResponse(
 		return &smithy.DeserializationError{Err: err}
 	}
 
-	if err := out.Deserialize(sd); err != nil {
+	err = out.Deserialize(sd)
+	internalxml.Release(sd)
+	if err != nil {
 		return &smithy.DeserializationError{Err: err}
 	}
 
@@ -163,7 +163,9 @@ func (p *Protocol) deserializeError(types *smithy.TypeRegistry, resp *smithyhttp
 
 	if len(errorBody) > 0 {
 		sd := internalxml.NewShapeDeserializer(errorBody)
-		if err := perr.Deserialize(sd); err != nil {
+		err := perr.Deserialize(sd)
+		internalxml.Release(sd)
+		if err != nil {
 			return &smithy.DeserializationError{Err: err}
 		}
 	}

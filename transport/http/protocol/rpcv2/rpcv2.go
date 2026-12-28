@@ -17,6 +17,7 @@ import (
 	"github.com/aws/smithy-go/middleware"
 	"github.com/aws/smithy-go/traits"
 	smithyhttp "github.com/aws/smithy-go/transport/http"
+	"github.com/aws/smithy-go/transport/http/internal/request"
 	internaljson "github.com/aws/smithy-go/transport/http/protocol/internal/json"
 )
 
@@ -214,12 +215,9 @@ func (p *Protocol) SerializeRequest(
 
 	req.Header.Set("Content-Type", p.codec.contentType)
 
-	sreq, err := req.SetStream(bytes.NewReader(payload))
-	if err != nil {
+	if err := request.SetStream(req, bytes.NewReader(payload)); err != nil {
 		return fmt.Errorf("set stream: %w", err)
 	}
-
-	*req = *sreq
 	return nil
 }
 

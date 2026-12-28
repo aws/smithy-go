@@ -9,6 +9,9 @@ import (
 type jsonExt struct {
 	jsonKey     []byte // `,"memberName":` -- use [1:] when no comma needed
 	jsonNameKey []byte // `,"jsonName":` -- use [1:] when no comma needed (nil if no @jsonName)
+
+	// members of a shape that have @jsonName, keyed by that name
+	byJSONName map[string]*smithy.Schema
 }
 
 func getExt(s *smithy.Schema) *jsonExt {
@@ -17,6 +20,15 @@ func getExt(s *smithy.Schema) *jsonExt {
 
 func buildJSONExt(s *smithy.Schema) *jsonExt {
 	ext := &jsonExt{}
+
+	for _, m := range s.Members() {
+		if jn, ok := smithy.SchemaTrait[*traits.JSONName](m); ok {
+			if ext.byJSONName == nil {
+				ext.byJSONName = map[string]*smithy.Schema{}
+			}
+			ext.byJSONName[jn.Name] = m
+		}
+	}
 
 	if name := s.MemberName(); name != "" {
 		ext.jsonKey = encodeJSONKey(name)

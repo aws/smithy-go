@@ -15,9 +15,11 @@ import (
 	"github.com/aws/smithy-go/document"
 	httpbinding "github.com/aws/smithy-go/encoding/httpbinding"
 	"github.com/aws/smithy-go/internal/bignum"
+	"github.com/aws/smithy-go/internal/httpbindinghook"
 	"github.com/aws/smithy-go/internal/serde"
 	"github.com/aws/smithy-go/traits"
 	smithyhttp "github.com/aws/smithy-go/transport/http"
+	"github.com/aws/smithy-go/transport/http/internal/request"
 	awsjson "github.com/aws/smithy-go/transport/http/protocol/internal/json"
 )
 
@@ -94,14 +96,17 @@ func NewShapeSerializer(op *smithy.Schema, req *smithyhttp.Request, in smithy.Sh
 	var enc *httpbinding.Encoder
 	var err error
 	if req.URL.RawPath == "" {
-		enc, err = httpbinding.NewEncoder(path, query, req.Header)
+		enc, err = httpbinding.NewEncoder(path, query, nil)
 	} else {
 		rawPath := smithyhttp.JoinPath(req.URL.RawPath, opPath)
-		enc, err = httpbinding.NewEncoderWithRawPath(path, rawPath, query, req.Header)
+		enc, err = httpbinding.NewEncoderWithRawPath(path, rawPath, query, nil)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("new encoder: %w", err)
 	}
+	// the request is discarded if serialization fails, so the encoder can write
+	// to its headers directly
+	httpbindinghook.SetHeader(enc, req.Header)
 
 	return &ShapeSerializer{
 		request:                req,
@@ -167,11 +172,9 @@ func (s *ShapeSerializer) setBody(body io.Reader, contentType string) error {
 	if s.request.Header.Get("Content-Type") == "" {
 		s.request.Header.Set("Content-Type", contentType)
 	}
-	sreq, err := s.request.SetStream(body)
-	if err != nil {
+	if err := request.SetStream(s.request, body); err != nil {
 		return fmt.Errorf("set stream: %w", err)
 	}
-	*s.request = *sreq
 	return nil
 }
 

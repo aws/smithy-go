@@ -5,8 +5,11 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/aws/smithy-go/internal/httpbindinghook"
 )
 
 const (
@@ -15,6 +18,20 @@ const (
 	floatInfinity       = "Infinity"
 	floatNegInfinity    = "-Infinity"
 )
+
+func init() {
+	httpbindinghook.SetHeader = func(enc any, header http.Header) {
+		// values may be shared with other requests, so appending to one must
+		// not write into its spare capacity
+		for k, v := range header {
+			header[k] = slices.Clip(v)
+		}
+		enc.(*Encoder).header = header
+	}
+}
+
+// room left in the path buffers for values longer than the labels they replace
+const pathHeadroom = 64
 
 // An Encoder provides encoding of REST URI path, query, and header components
 // of an HTTP request. Can also encode a stream as the payload.
@@ -44,8 +61,8 @@ func NewEncoderWithRawPath(path, rawPath, query string, headers http.Header) (*E
 	}
 
 	e := &Encoder{
-		path:    []byte(path),
-		rawPath: []byte(rawPath),
+		path:    append(make([]byte, 0, len(path)+pathHeadroom), path...),
+		rawPath: append(make([]byte, 0, len(rawPath)+pathHeadroom), rawPath...),
 		query:   parseQuery,
 		header:  headers.Clone(),
 	}

@@ -16,6 +16,7 @@ import (
 	internalsync "github.com/aws/smithy-go/internal/sync"
 	"github.com/aws/smithy-go/traits"
 	smithyhttp "github.com/aws/smithy-go/transport/http"
+	"github.com/aws/smithy-go/transport/http/internal/request"
 	internaljson "github.com/aws/smithy-go/transport/http/protocol/internal/json"
 )
 
@@ -96,11 +97,9 @@ func (p *Protocol) SerializeRequest(
 	}
 
 	if schema.Input == nil {
-		sreq, err := req.SetStream(strings.NewReader("{}"))
-		if err != nil {
+		if err := request.SetStream(req, strings.NewReader("{}")); err != nil {
 			return fmt.Errorf("set stream: %w", err)
 		}
-		*req = *sreq
 		return nil
 	}
 
@@ -111,12 +110,9 @@ func (p *Protocol) SerializeRequest(
 		return &smithy.SerializationError{Err: err}
 	}
 
-	sreq, err := req.SetStream(bytes.NewReader(ss.Bytes()))
-	if err != nil {
+	if err := request.SetStream(req, bytes.NewReader(ss.Bytes())); err != nil {
 		return fmt.Errorf("set stream: %w", err)
 	}
-
-	*req = *sreq
 	return nil
 }
 

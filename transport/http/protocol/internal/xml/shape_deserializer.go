@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/aws/smithy-go"
@@ -98,15 +99,41 @@ type ShapeDeserializer struct {
 
 var _ smithy.ShapeDeserializer = (*ShapeDeserializer)(nil)
 
+var deserPool = sync.Pool{
+	New: func() any {
+		return &ShapeDeserializer{stack: serde.NewStack[deserCtx]()}
+	},
+}
+
 // NewShapeDeserializer returns a new ShapeDeserializer.
 //
 // p must not change while the deserializer is in use. Values read from it are
 // copies.
 func NewShapeDeserializer(p []byte) *ShapeDeserializer {
-	d := &ShapeDeserializer{stack: serde.NewStack[deserCtx]()}
+	d := deserPool.Get().(*ShapeDeserializer)
 	d.sc.reset(p)
 	d.arena.Reset(len(p) / serde.ArenaPayloadFactor)
 	return d
+}
+
+// Release returns d to the pool for reuse. d must not be used afterwards. Values
+// it has read remain valid.
+func Release(d *ShapeDeserializer) {
+	buf, chardataB := d.sc.buf[:0], d.chardataB[:0]
+	if cap(buf) > maxCacheableBuf {
+		buf = nil
+	}
+	if cap(chardataB) > maxCacheableBuf {
+		chardataB = nil
+	}
+
+	// clearing everything else keeps the pool from pinning the payload, and
+	// keeps state from one document out of the next
+	stack := d.stack
+	stack.Reset()
+	*d = ShapeDeserializer{stack: stack, chardataB: chardataB}
+	d.sc.buf = buf
+	deserPool.Put(d)
 }
 
 // NewShapeDeserializerAtElement scans payload for the first element named
@@ -121,6 +148,7 @@ func NewShapeDeserializerAtElement(payload []byte, name string) (*ShapeDeseriali
 	for {
 		kind, err := d.sc.next()
 		if err != nil {
+			Release(d)
 			return nil, err
 		}
 

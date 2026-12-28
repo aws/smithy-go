@@ -152,8 +152,13 @@ func (s *ShapeSerializer) setErr(err error) {
 	}
 }
 
-// Bytes returns a copy of the serialized JSON bytes, safe to retain after Close().
+// Bytes returns the serialized JSON bytes, safe to retain after Close.
 func (s *ShapeSerializer) Bytes() []byte {
+	// Close drops a buffer too large to pool, so it can be handed over as is
+	if cap(s.buf) > maxCacheableBuf {
+		return s.buf
+	}
+
 	return append([]byte(nil), s.buf...)
 }
 

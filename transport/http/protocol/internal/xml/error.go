@@ -1,49 +1,120 @@
 package xml
 
 import (
-	"bytes"
-	"encoding/xml"
 	"io"
 	"strings"
 )
-
-type protocolError struct {
-	Code    string `xml:"Code"`
-	Message string `xml:"Message"`
-}
 
 // GetProtocolErrorInfo extracts Smithy error details from a query-protocol
 // response.
 //
 // This version of GetProtocolErrorInfo also handles the extraction of the
 // modeled error body from the protocol wrapper so the caller can operate on it
-// directly.
+// directly. The returned errorBody is the first <Error> element of payload, and
+// shares its memory.
 func GetProtocolErrorInfo(payload []byte) (code, message string, errorBody []byte, err error) {
 	code = "UnknownError"
 	message = code
 
-	errorBody, err = ExtractElement(payload, "Error")
-	if err == io.EOF {
-		err = nil
-		return
-	}
-	if err != nil || len(errorBody) == 0 {
-		return
+	var sc scanner
+	sc.reset(payload)
+
+	var start int
+	for {
+		start = sc.i
+		kind, err := sc.next()
+		if err == io.EOF {
+			return code, message, nil, nil
+		}
+		if err != nil {
+			return code, message, nil, err
+		}
+		if kind == tokStart && strings.EqualFold(string(sc.local), "Error") {
+			break
+		}
 	}
 
-	var errinf protocolError
-	if err = xml.Unmarshal(errorBody, &errinf); err != nil {
-		return
+	var errCode, errMessage string
+	err = sc.children(func(name []byte) (err error) {
+		switch string(name) {
+		case "Code":
+			errCode, err = sc.elementText()
+		case "Message":
+			errMessage, err = sc.elementText()
+		default:
+			err = sc.skipElement()
+		}
+		return err
+	})
+	if err != nil {
+		return code, message, nil, err
 	}
 
-	err = nil
-	if len(errinf.Code) > 0 {
-		code = errinf.Code
+	if errCode != "" {
+		code = errCode
 	}
-	if len(errinf.Message) > 0 {
-		message = errinf.Message
+	if errMessage != "" {
+		message = errMessage
 	}
-	return
+	return code, message, payload[start:sc.i], nil
+}
+
+// children reads the rest of the element whose start was just returned, calling
+// f at the start of each child element. f must consume that element.
+func (s *scanner) children(f func(name []byte) error) error {
+	for {
+		kind, err := s.next()
+		if err != nil {
+			return err
+		}
+		switch kind {
+		case tokStart:
+			if err := f(s.local); err != nil {
+				return err
+			}
+		case tokEnd:
+			return nil
+		}
+	}
+}
+
+// elementText reads the rest of the current element and returns its character
+// data, not including that of child elements.
+func (s *scanner) elementText() (string, error) {
+	var text []byte
+	for {
+		kind, err := s.next()
+		if err != nil {
+			return "", err
+		}
+		switch kind {
+		case tokText:
+			text = append(text, s.text...)
+		case tokStart:
+			if err := s.skipElement(); err != nil {
+				return "", err
+			}
+		case tokEnd:
+			return string(text), nil
+		}
+	}
+}
+
+// skipElement reads the rest of the current element.
+func (s *scanner) skipElement() error {
+	for depth := 1; depth > 0; {
+		kind, err := s.next()
+		if err != nil {
+			return err
+		}
+		switch kind {
+		case tokStart:
+			depth++
+		case tokEnd:
+			depth--
+		}
+	}
+	return nil
 }
 
 // WithRequestID wraps err with the service request ID, and the S3 host ID,
@@ -85,39 +156,40 @@ func (e *requestIDError) ServiceHostID() string { return e.hostID }
 // <HostId> children of the root element, which is where the services put
 // them.
 func errorIDs(payload []byte) (requestID, hostID string) {
-	d := xml.NewDecoder(bytes.NewReader(payload))
-	depth := 0
+	var sc scanner
+	sc.reset(payload)
+
+	// each root element's children are searched, to the end of the payload or
+	// the first syntax error
 	for {
-		tok, err := d.Token()
+		kind, err := sc.next()
 		if err != nil {
 			return requestID, hostID
 		}
+		if kind != tokStart {
+			continue
+		}
 
-		switch t := tok.(type) {
-		case xml.StartElement:
-			depth++
-			if depth != 2 {
-				continue
-			}
-
+		err = sc.children(func(name []byte) error {
 			var dst *string
 			switch {
-			case strings.EqualFold(t.Name.Local, "RequestId"):
+			case strings.EqualFold(string(name), "RequestId"):
 				dst = &requestID
-			case strings.EqualFold(t.Name.Local, "HostId"):
+			case strings.EqualFold(string(name), "HostId"):
 				dst = &hostID
 			default:
-				continue
+				return sc.skipElement()
 			}
 
-			var v string
-			if err := d.DecodeElement(&v, &t); err != nil {
-				return requestID, hostID
+			v, err := sc.elementText()
+			if err != nil {
+				return err
 			}
 			*dst = strings.TrimSpace(v)
-			depth--
-		case xml.EndElement:
-			depth--
+			return nil
+		})
+		if err != nil {
+			return requestID, hostID
 		}
 	}
 }
