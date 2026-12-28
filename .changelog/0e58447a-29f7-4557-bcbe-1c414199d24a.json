@@ -1,0 +1,9 @@
+{
+    "id": "0e58447a-29f7-4557-bcbe-1c414199d24a",
+    "type": "bugfix",
+    "collapse": false,
+    "description": "Ignore response body elements that match an HTTP-bound output member.",
+    "modules": [
+        "."
+    ]
+}
