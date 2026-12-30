@@ -149,6 +149,9 @@ public class AddEventStreamMiddleware implements GoIntegration {
 				       out, metadata, err = next.HandleBuild(ctx, in)
                        res, ok := middleware.GetEventStreamOutputToMetadata[$opName:LOutput](&metadata)
 	                   if !ok {
+		                       if err != nil {
+		                           return out, metadata, err
+		                       }
 		                       return out, metadata, fmt.Errorf("expected to find an object of type $opName:LOutput on metadata, none was found. Metadata %v. Additionally %w", metadata, err)
 	                   }
                        if err != nil {
