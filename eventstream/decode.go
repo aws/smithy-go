@@ -101,7 +101,20 @@ func decodeMessage(reader io.Reader, payloadBuf []byte) (m Message, err error) {
 	}()
 
 	var crc uint32
-	prelude, err := decodePrelude(reader, scratch, &crc)
+	length, err := scratch.readUint32(reader, &crc)
+	if err != nil {
+		return Message{}, err
+	}
+
+	// io.EOF means that the stream ended between messages, so once a message
+	// has started it is reported as io.ErrUnexpectedEOF
+	defer func() {
+		if err == io.EOF {
+			err = io.ErrUnexpectedEOF
+		}
+	}()
+
+	prelude, err := decodePrelude(reader, scratch, length, &crc)
 	if err != nil {
 		return Message{}, err
 	}
@@ -229,14 +242,11 @@ func logMessageDecode(logger logging.Logger, msgBuf *bytes.Buffer, msg Message, 
 	}
 }
 
-func decodePrelude(r io.Reader, scratch *decodeScratch, crc *uint32) (messagePrelude, error) {
-	var p messagePrelude
+// decodePrelude reads the rest of the prelude after the total length.
+func decodePrelude(r io.Reader, scratch *decodeScratch, length uint32, crc *uint32) (messagePrelude, error) {
+	p := messagePrelude{Length: length}
 
 	var err error
-	p.Length, err = scratch.readUint32(r, crc)
-	if err != nil {
-		return messagePrelude{}, err
-	}
 
 	p.HeadersLen, err = scratch.readUint32(r, crc)
 	if err != nil {

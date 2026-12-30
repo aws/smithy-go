@@ -68,13 +68,33 @@ func TestCodecDeserializeTruncatedStream(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	ends := map[string]func([]byte) io.Reader{
+		// the body ends normally partway through a message
+		"clean end": func(b []byte) io.Reader {
+			return bytes.NewReader(b)
+		},
+		// net/http reports a connection that breaks mid-body this way
+		"broken connection": func(b []byte) io.Reader {
+			return io.MultiReader(bytes.NewReader(b), iotest.ErrReader(io.ErrUnexpectedEOF))
+		},
+	}
+
 	codec := &Codec{}
-	// net/http reports a connection that breaks mid-body as io.ErrUnexpectedEOF
-	for n := 0; n < encoded.Len(); n++ {
-		body := io.MultiReader(bytes.NewReader(encoded.Bytes()[:n]), iotest.ErrReader(io.ErrUnexpectedEOF))
-		if _, err := codec.DeserializeEventMessage(nil, nil, body); !errors.Is(err, io.ErrUnexpectedEOF) {
-			t.Errorf("cut after %d of %d bytes: expect %v, got %v", n, encoded.Len(), io.ErrUnexpectedEOF, err)
-		}
+	for name, end := range ends {
+		t.Run(name, func(t *testing.T) {
+			first := 0
+			if name == "clean end" {
+				// a clean end before the first byte is the end of the stream
+				first = 1
+			}
+
+			for n := first; n < encoded.Len(); n++ {
+				_, err := codec.DeserializeEventMessage(nil, nil, end(encoded.Bytes()[:n]))
+				if !errors.Is(err, io.ErrUnexpectedEOF) {
+					t.Errorf("cut after %d of %d bytes: expect %v, got %v", n, encoded.Len(), io.ErrUnexpectedEOF, err)
+				}
+			}
+		})
 	}
 }
 
