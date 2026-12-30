@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
+	"io"
 	"io/ioutil"
 	"os"
 	"reflect"
@@ -189,5 +190,21 @@ func BenchmarkDecode_NoPayloadBuf(b *testing.B) {
 			b.Fatal(err)
 		}
 		r.Seek(0, 0)
+	}
+}
+
+func TestDecoder_Decode_TruncatedHeaders(t *testing.T) {
+	var encoded bytes.Buffer
+	var msg Message
+	msg.Headers.Set("a", Int8Value(1))
+	msg.Headers.Set("b", Int8Value(2))
+	if err := NewEncoder().Encode(&encoded, msg); err != nil {
+		t.Fatal(err)
+	}
+
+	const preludeLen, headerLen = 12, 4
+	body := bytes.NewReader(encoded.Bytes()[:preludeLen+headerLen])
+	if _, err := NewDecoder().Decode(body, nil); err != io.ErrUnexpectedEOF {
+		t.Errorf("expect %v, got %v", io.ErrUnexpectedEOF, err)
 	}
 }

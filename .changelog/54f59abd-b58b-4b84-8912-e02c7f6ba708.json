@@ -1,0 +1,7 @@
+{
+    "id": "54f59abd-b58b-4b84-8912-e02c7f6ba708",
+    "type": "bugfix",
+    "collapse": false,
+    "description": "Return an error from event stream readers when the response ends partway through a message or the connection breaks, instead of treating it as the end of the stream. `Decoder.Decode` now returns `io.ErrUnexpectedEOF` for a truncated message.",
+    "modules": ["."]
+}
