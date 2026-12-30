@@ -214,12 +214,10 @@ func (p *Protocol) SerializeRequest(
 
 	req.Header.Set("Content-Type", p.codec.contentType)
 
-	sreq, err := req.SetStream(bytes.NewReader(payload))
-	if err != nil {
+	if err := req.SetStreamNoClone(bytes.NewReader(payload)); err != nil {
 		return fmt.Errorf("set stream: %w", err)
 	}
 
-	*req = *sreq
 	return nil
 }
 
