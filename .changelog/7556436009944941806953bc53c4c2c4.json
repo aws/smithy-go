@@ -1,7 +1,7 @@
 {
     "id": "75564360-0994-4941-8069-53bc53c4c2c4",
     "type": "bugfix",
-    "description": "Fix event stream operations blocking forever when they fail before the request is sent, such as on a credentials or input validation error. The error is now returned.",
+    "description": "Fix event stream operations blocking forever when they fail before any request is sent, such as on a credentials or input validation error. The error is now returned.",
     "modules": [
         "."
     ]
