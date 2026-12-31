@@ -4,12 +4,15 @@
     },
     "files": [
         "api_client.go",
+        "api_op_ChatItems.go",
         "api_op_GetItem.go",
+        "api_op_SubscribeItems.go",
         "auth.go",
         "common_serde.go",
         "doc.go",
         "endpoints.go",
         "endpoints_test.go",
+        "eventstream.go",
         "generated.json",
         "go.mod",
         "options.go",
@@ -18,6 +21,7 @@
         "types/common_serde.go",
         "types/errors.go",
         "types/types.go",
+        "types/types_exported_test.go",
         "validators.go"
     ],
     "go": "1.25",

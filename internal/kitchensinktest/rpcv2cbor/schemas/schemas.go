@@ -18,6 +18,7 @@ const (
 	kV = smithy.ShapeTypeService
 	ks = smithy.ShapeTypeString
 	kT = smithy.ShapeTypeStructure
+	kU = smithy.ShapeTypeUnion
 )
 
 func n(name string) smithy.ShapeName { return smithy.ShapeName{Namespace: ns, Name: name} }
@@ -33,37 +34,63 @@ func f(member string, id *smithy.ShapeName, ms *smithy.SchemaMembers, ts *smithy
 
 func l(list ...*smithy.Schema) smithy.SchemaMembers { return smithy.SchemaMembers{List: list} }
 
-var e9wAJ,
+var eLw1l,
+	e9wAJ,
+	eDf1N,
 	eyFcz,
 	ehv3r, eAo2R, e3s5C,
 	eH5Zd, eBTJk, eHyKJ,
+	ezlNV, evxO3,
+	ei0qX, eQfJ3,
 	eMVrs, eZq2G, ek1c1,
 	evT8A, euvtv,
+	e0Mub, eh1jJ,
+	eEBSv, ebmaM,
 	euooE, eh7lW,
-	eFKOB, ezrze, eVXSq, e5E2U, ehFLG, exDIt, eC8BQ smithy.SchemaExtensions
+	eFKOB, ezrze, eVXSq, e5E2U, ehFLG, exDIt, eC8BQ,
+	esrGv, eaU74,
+	eZqLt, esHKB smithy.SchemaExtensions
 
+var iLw1l = n("ChatItems")
 var i9wAJ = n("GetItem")
+var iDf1N = n("SubscribeItems")
 var iyFcz = n("KitchenSink")
 var ihv3r = n("AttributeMap")
 var iH5Zd = n("ItemDetails")
+var izlNV = n("ItemEvent")
+var ii0qX = n("ItemEvents")
 var iMVrs = n("ItemNotFound")
 var ivT8A = n("TagList")
+var i0Mub = n("ChatItemsInput")
+var iEBSv = n("ChatItemsOutput")
 var iuooE = n("GetItemInput")
 var iFKOB = n("GetItemOutput")
+var isrGv = n("SubscribeItemsInput")
+var iZqLt = n("SubscribeItemsOutput")
 var pString = p("String")
 var pDouble = p("Double")
 var pInteger = p("Integer")
 
-var t1 = smithy.TraitSet{Other: []smithy.Trait{&smithytraits.Error{Type: "client"}}}
+var t1 = smithy.TraitSet{Indexed: []smithy.Trait{nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, &smithytraits.Streaming{}}, DirectMask: 0x20000}
+var t2 = smithy.TraitSet{Other: []smithy.Trait{&smithytraits.Error{Type: "client"}}}
+var t3 = smithy.TraitSet{Indexed: []smithy.Trait{nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, &smithytraits.Streaming{}}}
 
 var mhv3r = l(&sAo2R, &s3s5C)
 var mH5Zd = l(&sBTJk, &sHyKJ)
+var mzlNV = l(&svxO3)
+var mi0qX = l(&sQfJ3)
 var mMVrs = l(&sZq2G, &sk1c1)
 var mvT8A = l(&suvtv)
+var m0Mub = l(&sh1jJ)
+var mEBSv = l(&sbmaM)
 var muooE = l(&sh7lW)
 var mFKOB = l(&szrze, &sVXSq, &s5E2U, &shFLG, &sxDIt, &sC8BQ)
+var msrGv = l(&saU74)
+var mZqLt = l(&ssHKB)
 
+var sLw1l = s(&iLw1l, nil, nil, kO, &eLw1l)
 var s9wAJ = s(&i9wAJ, nil, nil, kO, &e9wAJ)
+var sDf1N = s(&iDf1N, nil, nil, kO, &eDf1N)
 var syFcz = s(&iyFcz, nil, nil, kV, &eyFcz)
 var shv3r = s(&ihv3r, &mhv3r, nil, kM, &ehv3r)
 var sAo2R = f("key", &pString, nil, nil, ks, &eAo2R)
@@ -71,11 +98,19 @@ var s3s5C = f("value", &pString, nil, nil, ks, &e3s5C)
 var sH5Zd = s(&iH5Zd, &mH5Zd, nil, kT, &eH5Zd)
 var sBTJk = f("color", &pString, nil, nil, ks, &eBTJk)
 var sHyKJ = f("weight", &pDouble, nil, nil, kx, &eHyKJ)
-var sMVrs = s(&iMVrs, &mMVrs, &t1, kT, &eMVrs)
+var szlNV = s(&izlNV, &mzlNV, nil, kT, &ezlNV)
+var svxO3 = f("id", &pString, nil, nil, ks, &evxO3)
+var si0qX = s(&ii0qX, &mi0qX, &t1, kU, &ei0qX)
+var sQfJ3 = f("item", &izlNV, &mzlNV, nil, kT, &eQfJ3)
+var sMVrs = s(&iMVrs, &mMVrs, &t2, kT, &eMVrs)
 var sZq2G = f("message", &pString, nil, nil, ks, &eZq2G)
 var sk1c1 = f("id", &pString, nil, nil, ks, &ek1c1)
 var svT8A = s(&ivT8A, &mvT8A, nil, kL, &evT8A)
 var suvtv = f("member", &pString, nil, nil, ks, &euvtv)
+var s0Mub = s(&i0Mub, &m0Mub, nil, kT, &e0Mub)
+var sh1jJ = f("messages", &ii0qX, &mi0qX, &t3, kU, &eh1jJ)
+var sEBSv = s(&iEBSv, &mEBSv, nil, kT, &eEBSv)
+var sbmaM = f("events", &ii0qX, &mi0qX, &t3, kU, &ebmaM)
 var suooE = s(&iuooE, &muooE, nil, kT, &euooE)
 var sh7lW = f("id", &pString, nil, nil, ks, &eh7lW)
 var sFKOB = s(&iFKOB, &mFKOB, nil, kT, &eFKOB)
@@ -85,8 +120,16 @@ var s5E2U = f("count", &pInteger, nil, nil, ki, &e5E2U)
 var shFLG = f("tags", &ivT8A, &mvT8A, nil, kL, &ehFLG)
 var sxDIt = f("attributes", &ihv3r, &mhv3r, nil, kM, &exDIt)
 var sC8BQ = f("details", &iH5Zd, &mH5Zd, nil, kT, &eC8BQ)
+var ssrGv = s(&isrGv, &msrGv, nil, kT, &esrGv)
+var saU74 = f("id", &pString, nil, nil, ks, &eaU74)
+var sZqLt = s(&iZqLt, &mZqLt, nil, kT, &eZqLt)
+var ssHKB = f("events", &ii0qX, &mi0qX, &t3, kU, &esHKB)
+
+var ChatItems = &sLw1l
 
 var GetItem = &s9wAJ
+
+var SubscribeItems = &sDf1N
 
 var _KitchenSink = &syFcz
 
@@ -98,12 +141,24 @@ var ItemDetails = &sH5Zd
 var ItemDetails_color = &sBTJk
 var ItemDetails_weight = &sHyKJ
 
+var ItemEvent = &szlNV
+var ItemEvent_id = &svxO3
+
+var ItemEvents = &si0qX
+var ItemEvents_item = &sQfJ3
+
 var ItemNotFound = &sMVrs
 var ItemNotFound_message = &sZq2G
 var ItemNotFound_id = &sk1c1
 
 var _TagList = &svT8A
 var _TagList_member = &suvtv
+
+var ChatItemsInput = &s0Mub
+var ChatItemsInput_messages = &sh1jJ
+
+var ChatItemsOutput = &sEBSv
+var ChatItemsOutput_events = &sbmaM
 
 var GetItemInput = &suooE
 var GetItemInput_id = &sh7lW
@@ -115,5 +170,11 @@ var GetItemOutput_count = &s5E2U
 var GetItemOutput_tags = &shFLG
 var GetItemOutput_attributes = &sxDIt
 var GetItemOutput_details = &sC8BQ
+
+var SubscribeItemsInput = &ssrGv
+var SubscribeItemsInput_id = &saU74
+
+var SubscribeItemsOutput = &sZqLt
+var SubscribeItemsOutput_events = &ssHKB
 
 var KitchenSink = &smithy.ServiceSchema{Schema: &syFcz, Version: "2025-01-01"}

@@ -11,6 +11,10 @@ import (
 // TypeRegistry is the type registry for this service.
 var TypeRegistry = &smithy.TypeRegistry{
 	Entries: map[string]*smithy.TypeRegistryEntry{
+		"smithy.go.kitchensinktest#ItemEvent": &smithy.TypeRegistryEntry{
+			Schema: schemas.ItemEvent,
+			New:    func() any { return &types.ItemEvent{} },
+		},
 		"smithy.go.kitchensinktest#ItemNotFound": &smithy.TypeRegistryEntry{
 			Schema: schemas.ItemNotFound,
 			New:    func() any { return &types.ItemNotFound{} },
