@@ -16,7 +16,7 @@ const ArenaPayloadFactor = 4
 //     this boundary will simply allocate.
 //   - An arena WILL be capped at MaxArenaSize.
 const (
-	MinArenaSize = 512
+	MinArenaSize = 128
 	MaxArenaSize = 4096
 )
 

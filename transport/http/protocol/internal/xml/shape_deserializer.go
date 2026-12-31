@@ -105,9 +105,18 @@ var _ smithy.ShapeDeserializer = (*ShapeDeserializer)(nil)
 func NewShapeDeserializer(p []byte) *ShapeDeserializer {
 	d := &ShapeDeserializer{stack: serde.NewStack[deserCtx]()}
 	d.sc.reset(p)
-	d.arena.Reset(len(p) / serde.ArenaPayloadFactor)
+	arenaCap := len(p) / serde.ArenaPayloadFactor
+	if arenaCap < minArenaSize {
+		arenaCap = 0
+	}
+	d.arena.Reset(arenaCap)
 	return d
 }
+
+// minArenaSize is higher than serde.MinArenaSize because markup leaves less
+// string data per payload byte, so a small document would waste most of the
+// block.
+const minArenaSize = 512
 
 // NewShapeDeserializerAtElement scans payload for the first element named
 // `name` and returns a ShapeDeserializer positioned to read that element as
