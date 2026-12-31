@@ -1,9 +1,0 @@
-{
-    "id": "5c1e8f3a-7d2b-4e9a-9b6f-2a4d1c8e7f30",
-    "type": "feature",
-    "collapse": false,
-    "description": "Various serde performance improvements:\n\n- Add Request.SetStreamNoClone and use it in the schema-serde protocols, so serialization no longer clones the request.\n- Build the awsJson Content-Type header value once per protocol.\n- Speed up escaping of awsQuery and ec2Query request bodies.",
-    "modules": [
-        "."
-    ]
-}
