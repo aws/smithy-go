@@ -45,6 +45,10 @@ repositories {
 
 dependencies {
     implementation(project(":smithy-go-codegen"))
+    // Integrations only the kitchen sink enables, such as waiters (see
+    // src/main/resources/META-INF/services). They are not registered by
+    // default in smithy-go-codegen.
+    implementation(files("src/main/resources"))
 }
 
 // Copies the generated client into the checked-in Go module, preserving the

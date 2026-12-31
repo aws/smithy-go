@@ -1,0 +1,9 @@
+{
+    "id": "93bb5b98-612e-498b-ae8e-499b2df49a81",
+    "type": "feature",
+    "description": "Include the reason in waiter failure errors: the evaluated acceptor message when the waiter models one, and the matched operation error (wrapped, so errors.As still finds it) when the failure acceptor matches an error type.",
+    "collapse": false,
+    "modules": [
+        "."
+    ]
+}

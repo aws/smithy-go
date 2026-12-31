@@ -1,0 +1,2 @@
+# Waiters are not registered by default in smithy-go; enable them for the kitchen sink.
+software.amazon.smithy.go.codegen.integration.Waiters2
