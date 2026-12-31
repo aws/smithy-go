@@ -317,7 +317,7 @@ public final class EndpointBddResolverGenerator {
             var generator = new ExpressionGenerator(scope, fnProvider);
             return goTemplate("""
                     uriString := $url:W
-                    uri, err := url.Parse(uriString)
+                    uri, err := $urlParse:T(uriString)
                     if err != nil {
                         return $endpointType:T{}, fmt.Errorf("Failed to parse uri: %s", uriString)
                     }
@@ -325,6 +325,7 @@ public final class EndpointBddResolverGenerator {
                     """,
                     MapUtils.of(
                             "endpointType", endpointType,
+                            "urlParse", SmithyGoDependency.NET_URL.valueSymbol("Parse"),
                             "url", generator.generate(endpoint.getUrl()),
                             "endpoint", generateEndpoint(endpoint, scope)));
         }

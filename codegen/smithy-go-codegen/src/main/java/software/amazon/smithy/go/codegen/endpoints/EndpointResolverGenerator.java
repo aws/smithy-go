@@ -548,7 +548,7 @@ public final class EndpointResolverGenerator {
             return goTemplate("""
                     uriString := $url:W
 
-                    $uriVariableName:L, err := url.Parse(uriString)
+                    $uriVariableName:L, err := $urlParse:T(uriString)
                     if err != nil {
                         return endpoint, fmt.Errorf(\"Failed to parse uri: %s\", uriString)
                     }
@@ -559,6 +559,7 @@ public final class EndpointResolverGenerator {
                             // TODO: consider simplifying how the URI string is built
                             // look into strings.Join
                             "uriVariableName", REALIZED_URL_VARIABLE_NAME,
+                            "urlParse", SmithyGoDependency.NET_URL.valueSymbol("Parse"),
                             "url", new ExpressionGenerator(scope, this.fnProvider).generate(endpoint.getUrl()),
                             "endpoint", generateEndpoint(endpoint, scope)));
         }
