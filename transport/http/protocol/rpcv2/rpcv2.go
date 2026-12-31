@@ -181,11 +181,19 @@ func (p *Protocol) SerializeRequest(
 ) error {
 	req.Method = http.MethodPost
 	req.URL.Path = "/service/" + p.serviceName + "/operation/" + middleware.GetOperationName(ctx)
-	req.Header.Set("Smithy-Protocol", p.codec.smithyProtocol)
-	req.Header.Set("Accept", p.codec.contentType)
+	// The header values share one backing array. Each is capped at length 1
+	// so an append to one header cannot overwrite another. The keys are
+	// already in canonical form. hv[2] is the Content-Type, set only once a
+	// payload is written.
+	var hv []string
 	if p.queryCompatible {
-		req.Header.Set("X-Amzn-Query-Mode", "true")
+		hv = []string{p.codec.smithyProtocol, p.codec.contentType, p.codec.contentType, "true"}
+		req.Header["X-Amzn-Query-Mode"] = hv[3:4:4]
+	} else {
+		hv = []string{p.codec.smithyProtocol, p.codec.contentType, p.codec.contentType}
 	}
+	req.Header["Smithy-Protocol"] = hv[0:1:1]
+	req.Header["Accept"] = hv[1:2:2]
 
 	if schema.IsInputEventStream() {
 		req.Header.Set("Content-Type", "application/vnd.amazon.eventstream")
@@ -212,7 +220,7 @@ func (p *Protocol) SerializeRequest(
 		return nil
 	}
 
-	req.Header.Set("Content-Type", p.codec.contentType)
+	req.Header["Content-Type"] = hv[2:3:3]
 
 	if err := req.SetStreamNoClone(bytes.NewReader(payload)); err != nil {
 		return fmt.Errorf("set stream: %w", err)
