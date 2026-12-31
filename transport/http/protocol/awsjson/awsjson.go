@@ -86,16 +86,25 @@ func (p *Protocol) SerializeRequest(
 	if len(req.URL.Path) == 0 {
 		req.URL.Path = "/"
 	}
-	req.Header.Set("X-Amz-Target", p.serviceName+"."+schema.ID().Name)
+	target := p.serviceName + "." + schema.ID().Name
 	if schema.IsInputEventStream() {
+		req.Header.Set("X-Amz-Target", target)
 		req.Header.Set("Content-Type", "application/vnd.amazon.eventstream")
 		return nil
 	}
 
-	req.Header.Set("Content-Type", p.contentType)
+	// The header values share one backing array. Each is capped at length 1
+	// so an append to one header cannot overwrite another. The keys are
+	// already in canonical form.
+	var hv []string
 	if p.queryCompatible {
-		req.Header.Set("X-Amzn-Query-Mode", "true")
+		hv = []string{target, p.contentType, "true"}
+		req.Header["X-Amzn-Query-Mode"] = hv[2:3:3]
+	} else {
+		hv = []string{target, p.contentType}
 	}
+	req.Header["X-Amz-Target"] = hv[0:1:1]
+	req.Header["Content-Type"] = hv[1:2:2]
 
 	if schema.Input == nil {
 		if err := req.SetStreamNoClone(strings.NewReader("{}")); err != nil {
