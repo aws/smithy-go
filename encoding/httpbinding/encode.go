@@ -43,9 +43,13 @@ func NewEncoderWithRawPath(path, rawPath, query string, headers http.Header) (*E
 		return nil, fmt.Errorf("failed to parse query string: %w", err)
 	}
 
+	// path and rawPath share one allocation, each with room for its labels to
+	// grow. The capacity limits keep either from overwriting the other.
+	pc, rc := 2*len(path), 2*len(rawPath)
+	buf := make([]byte, pc+rc)
 	e := &Encoder{
-		path:    []byte(path),
-		rawPath: []byte(rawPath),
+		path:    append(buf[:0:pc], path...),
+		rawPath: append(buf[pc:pc:pc+rc], rawPath...),
 		query:   parseQuery,
 		header:  headers.Clone(),
 	}
