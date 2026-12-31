@@ -29,8 +29,32 @@ func (m *validateOpGetItem) HandleInitialize(ctx context.Context, in middleware.
 	return next.HandleInitialize(ctx, in)
 }
 
+type validateOpSubscribeItems struct {
+}
+
+func (*validateOpSubscribeItems) ID() string {
+	return "OperationInputValidation"
+}
+
+func (m *validateOpSubscribeItems) HandleInitialize(ctx context.Context, in middleware.InitializeInput, next middleware.InitializeHandler) (
+	out middleware.InitializeOutput, metadata middleware.Metadata, err error,
+) {
+	input, ok := in.Parameters.(*SubscribeItemsInput)
+	if !ok {
+		return out, metadata, fmt.Errorf("unknown input parameters type %T", in.Parameters)
+	}
+	if err := validateOpSubscribeItemsInput(input); err != nil {
+		return out, metadata, err
+	}
+	return next.HandleInitialize(ctx, in)
+}
+
 func addOpGetItemValidationMiddleware(stack *middleware.Stack) error {
 	return stack.Initialize.Add(&validateOpGetItem{}, middleware.After)
+}
+
+func addOpSubscribeItemsValidationMiddleware(stack *middleware.Stack) error {
+	return stack.Initialize.Add(&validateOpSubscribeItems{}, middleware.After)
 }
 
 func validateOpGetItemInput(v *GetItemInput) error {
@@ -38,6 +62,21 @@ func validateOpGetItemInput(v *GetItemInput) error {
 		return nil
 	}
 	invalidParams := smithy.InvalidParamsError{Context: "GetItemInput"}
+	if v.Id == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("Id"))
+	}
+	if invalidParams.Len() > 0 {
+		return invalidParams
+	} else {
+		return nil
+	}
+}
+
+func validateOpSubscribeItemsInput(v *SubscribeItemsInput) error {
+	if v == nil {
+		return nil
+	}
+	invalidParams := smithy.InvalidParamsError{Context: "SubscribeItemsInput"}
 	if v.Id == nil {
 		invalidParams.Add(smithy.NewErrParamRequired("Id"))
 	}

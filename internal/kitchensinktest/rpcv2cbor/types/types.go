@@ -44,4 +44,66 @@ func (v *ItemDetails) Deserialize(d smithy.ShapeDeserializer) error {
 	})
 }
 
+type ItemEvent struct {
+	Id *string
+
+	noSmithyDocumentSerde
+}
+
+func (v *ItemEvent) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ItemEvent)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ItemEvent) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Id != nil {
+		s.WriteString(schemas.ItemEvent_id, *v.Id)
+	}
+}
+func (v *ItemEvent) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ItemEvent, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ItemEvent_id:
+			v.Id = new(string)
+			return d.ReadString(schemas.ItemEvent_id, v.Id)
+		}
+		return nil
+	})
+}
+
+// The following types satisfy this interface:
+//
+//	ItemEventsMemberItem
+type ItemEvents interface {
+	isItemEvents()
+}
+
+type ItemEventsMemberItem struct {
+	Value ItemEvent
+
+	noSmithyDocumentSerde
+}
+
+func (*ItemEventsMemberItem) isItemEvents() {}
+func (v *ItemEventsMemberItem) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ItemEvents_item)
+	v.Value.SerializeMembers(s)
+	s.CloseStruct()
+}
+func (v *ItemEventsMemberItem) Deserialize(d smithy.ShapeDeserializer) error {
+	return v.Value.Deserialize(d)
+}
+
 type noSmithyDocumentSerde = smithydocument.NoSerde
+
+// UnknownUnionMember is returned when a union member is returned over the wire,
+// but has an unknown tag.
+type UnknownUnionMember struct {
+	Tag   string
+	Value []byte
+
+	noSmithyDocumentSerde
+}
+
+func (*UnknownUnionMember) isItemEvents() {}
