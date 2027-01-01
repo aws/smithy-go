@@ -136,6 +136,7 @@ func (d *ShapeDeserializer) ReadString(s *smithy.Schema, v *string) error {
 		return err
 	}
 
+	d.arena.Ensure(len(b), len(d.sc.p)-d.sc.off)
 	*v = d.arena.String(b)
 	return nil
 }

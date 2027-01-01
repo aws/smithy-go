@@ -65,6 +65,25 @@ func (a *StringArena) String(b []byte) string {
 	return unsafe.String(&a.buf[off], len(b))
 }
 
+// Ensure starts a new block when the current one is full and a String of n
+// bytes would otherwise be allocated on its own. rest bounds the string bytes
+// still to come in the document after those n (for example, the unread payload
+// length) and caps the new block's size.
+func (a *StringArena) Ensure(n, rest int) {
+	if a.buf != nil && n > cap(a.buf)-len(a.buf) {
+		a.newBlock(n, rest)
+	}
+}
+
+// newBlock is kept out of line so that Ensure inlines.
+//
+//go:noinline
+func (a *StringArena) newBlock(n, rest int) {
+	if n <= a.cap {
+		a.buf = make([]byte, 0, min(a.cap, n+rest))
+	}
+}
+
 // UnsafeString returns b as a string without copying it. The result aliases b,
 // so it must not be retained or used after b changes. It exists for lookups,
 // such as Schema.Member, that only read their argument.
