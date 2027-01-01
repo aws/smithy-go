@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/aws/smithy-go"
@@ -103,7 +104,7 @@ var _ smithy.ShapeDeserializer = (*ShapeDeserializer)(nil)
 // p must not change while the deserializer is in use. Values read from it are
 // copies.
 func NewShapeDeserializer(p []byte) *ShapeDeserializer {
-	d := &ShapeDeserializer{stack: serde.NewStack[deserCtx]()}
+	d := deserPool.Get().(*ShapeDeserializer)
 	d.sc.reset(p)
 	arenaCap := len(p) / serde.ArenaPayloadFactor
 	if arenaCap < minArenaSize {
@@ -111,6 +112,27 @@ func NewShapeDeserializer(p []byte) *ShapeDeserializer {
 	}
 	d.arena.Reset(arenaCap)
 	return d
+}
+
+var deserPool = sync.Pool{
+	New: func() any {
+		return &ShapeDeserializer{stack: serde.NewStack[deserCtx]()}
+	},
+}
+
+// ReleaseShapeDeserializer returns d to the pool that NewShapeDeserializer
+// draws from. d must not be used afterwards. Values read from it remain valid.
+func ReleaseShapeDeserializer(d *ShapeDeserializer) {
+	d.stack.Reset()
+	chardataB, buf := d.chardataB[:0], d.sc.buf[:0]
+	if cap(chardataB) > 64<<10 {
+		chardataB = nil
+	}
+	if cap(buf) > 64<<10 {
+		buf = nil
+	}
+	*d = ShapeDeserializer{stack: d.stack, chardataB: chardataB, sc: scanner{buf: buf}}
+	deserPool.Put(d)
 }
 
 // minArenaSize is higher than serde.MinArenaSize because markup leaves less
@@ -130,6 +152,7 @@ func NewShapeDeserializerAtElement(payload []byte, name string) (*ShapeDeseriali
 	for {
 		kind, err := d.sc.next()
 		if err != nil {
+			ReleaseShapeDeserializer(d)
 			return nil, err
 		}
 

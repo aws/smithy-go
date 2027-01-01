@@ -183,8 +183,11 @@ func (p *Protocol) DeserializeResponse(
 	}
 
 	payload := buf.Bytes()
-	sd := internalhttpbinding.NewShapeDeserializer(resp.Response, deser(payload, op.Output), payload)
-	if err := out.Deserialize(sd); err != nil {
+	body := deser(payload, op.Output)
+	sd := internalhttpbinding.NewShapeDeserializer(resp.Response, body, payload)
+	err = out.Deserialize(sd)
+	internalxml.ReleaseShapeDeserializer(body)
+	if err != nil {
 		return &smithy.DeserializationError{Err: err}
 	}
 
@@ -231,7 +234,7 @@ func (p *Protocol) deserializeError(types *smithy.TypeRegistry, resp *smithyhttp
 // returns a ShapeDeserializer over the (possibly empty) payload, wrapped in
 // a synthetic outer element whose name matches the operation output shape so
 // the schema-serde XML deserializer can open it uniformly
-func deser(payload []byte, out *smithy.Schema) smithy.ShapeDeserializer {
+func deser(payload []byte, out *smithy.Schema) *internalxml.ShapeDeserializer {
 	if len(payload) != 0 {
 		return internalxml.NewShapeDeserializer(payload)
 	}

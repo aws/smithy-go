@@ -134,7 +134,9 @@ func (p *Protocol) DeserializeResponse(
 		return &smithy.DeserializationError{Err: err}
 	}
 
-	if err := out.Deserialize(sd); err != nil {
+	err = out.Deserialize(sd)
+	internalxml.ReleaseShapeDeserializer(sd)
+	if err != nil {
 		return &smithy.DeserializationError{Err: err}
 	}
 
