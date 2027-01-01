@@ -65,23 +65,25 @@ func (a *StringArena) String(b []byte) string {
 	return unsafe.String(&a.buf[off], len(b))
 }
 
-// Ensure starts a new block when the current one is full and a String of n
-// bytes would otherwise be allocated on its own. rest bounds the string bytes
-// still to come in the document after those n (for example, the unread payload
-// length) and caps the new block's size.
-func (a *StringArena) Ensure(n, rest int) {
-	if a.buf != nil && n > cap(a.buf)-len(a.buf) {
-		a.newBlock(n, rest)
+// StringN is String, except that when the current block is full it starts a
+// new one instead of allocating b on its own. rest bounds the string bytes
+// still to come in the document after b (for example, the unread payload
+// length) and caps the block's size.
+func (a *StringArena) StringN(b []byte, rest int) string {
+	if len(b) == 0 {
+		return ""
 	}
-}
 
-// newBlock is kept out of line so that Ensure inlines.
-//
-//go:noinline
-func (a *StringArena) newBlock(n, rest int) {
-	if n <= a.cap {
-		a.buf = make([]byte, 0, min(a.cap, n+rest))
+	if len(b) > cap(a.buf)-len(a.buf) {
+		if a.cap < MinArenaSize || len(b) > a.cap {
+			return string(b)
+		}
+		a.buf = make([]byte, 0, min(a.cap, len(b)+rest))
 	}
+
+	off := len(a.buf)
+	a.buf = append(a.buf, b...)
+	return unsafe.String(&a.buf[off], len(b))
 }
 
 // UnsafeString returns b as a string without copying it. The result aliases b,
