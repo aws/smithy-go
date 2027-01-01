@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"math/big"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unsafe"
 
@@ -60,11 +62,22 @@ type ShapeDeserializerOptions struct{}
 //
 // The payload should be nil in streaming-blob response operations.
 func NewShapeDeserializer(resp *http.Response, body smithy.ShapeDeserializer, payload []byte, opts ...func(*ShapeDeserializerOptions)) *ShapeDeserializer {
-	return &ShapeDeserializer{
-		response: resp,
-		body:     body,
-		payload:  payload,
-	}
+	d := deserPool.Get().(*ShapeDeserializer)
+	d.response = resp
+	d.body = body
+	d.payload = payload
+	return d
+}
+
+var deserPool = sync.Pool{
+	New: func() any { return &ShapeDeserializer{} },
+}
+
+// ReleaseShapeDeserializer returns d to the pool that NewShapeDeserializer
+// draws from. d must not be used afterwards. Values read from it remain valid.
+func ReleaseShapeDeserializer(d *ShapeDeserializer) {
+	*d = ShapeDeserializer{bindings: d.bindings[:0]}
+	deserPool.Put(d)
 }
 
 // ReadStruct implements [smithy.ShapeDeserializer].
@@ -78,7 +91,7 @@ func (d *ShapeDeserializer) ReadStruct(s *smithy.Schema) error {
 	ext := getExt(s)
 	d.hasPayload = ext.hasPayload
 	if len(ext.outputBindings) > 0 {
-		d.bindings = make([]*smithy.Schema, 0, len(ext.outputBindings))
+		d.bindings = slices.Grow(d.bindings[:0], len(ext.outputBindings))
 		for _, member := range ext.outputBindings {
 			if d.isBindingSet(member) {
 				d.bindings = append(d.bindings, member)

@@ -103,7 +103,9 @@ func (p *Protocol) DeserializeResponse(
 	if so, ok := out.(smithy.StreamingOutput); ok {
 		so.SetPayloadStream(resp.Body)
 		body := bd(nil)
-		err := out.Deserialize(internalhttpbinding.NewShapeDeserializer(resp.Response, body, nil))
+		sd := internalhttpbinding.NewShapeDeserializer(resp.Response, body, nil)
+		err := out.Deserialize(sd)
+		internalhttpbinding.ReleaseShapeDeserializer(sd)
 		body.Close()
 		if err != nil {
 			return &smithy.DeserializationError{Err: err}
@@ -143,7 +145,9 @@ func (p *Protocol) DeserializeResponse(
 
 	payload := buf.Bytes()
 	body := bd(payload)
-	err = out.Deserialize(internalhttpbinding.NewShapeDeserializer(resp.Response, body, payload))
+	sd := internalhttpbinding.NewShapeDeserializer(resp.Response, body, payload)
+	err = out.Deserialize(sd)
+	internalhttpbinding.ReleaseShapeDeserializer(sd)
 	body.Close()
 	if err != nil {
 		return &smithy.DeserializationError{Err: err}

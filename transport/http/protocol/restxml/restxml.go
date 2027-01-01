@@ -186,6 +186,7 @@ func (p *Protocol) DeserializeResponse(
 	body := deser(payload, op.Output)
 	sd := internalhttpbinding.NewShapeDeserializer(resp.Response, body, payload)
 	err = out.Deserialize(sd)
+	internalhttpbinding.ReleaseShapeDeserializer(sd)
 	internalxml.ReleaseShapeDeserializer(body)
 	if err != nil {
 		return &smithy.DeserializationError{Err: err}
