@@ -1,0 +1,9 @@
+{
+    "id": "7f3c2a91-4b6e-4d08-a5c1-e2d9b8f04a63",
+    "type": "feature",
+    "collapse": false,
+    "description": "Reduce allocations in the schema serde runtime by building awsJson and rpcv2 request headers and HTTP binding paths with fewer allocations, pooling XML and HTTP binding response deserializers, batching string allocations for JSON and CBOR responses of 512 bytes and up, and letting CBOR responses batch strings into more than one block.",
+    "modules": [
+        "."
+    ]
+}
